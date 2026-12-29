@@ -1,0 +1,26 @@
+{
+  "schema_version": 5,
+  "name": "Fyrtårnet",
+  "participants": {
+    "agnes": {}
+  },
+  "outfits": {
+    "agnes": [
+      "morgenuld",
+      "hverdagsstrik",
+      "olietoj",
+      "arbejde",
+      "kystvagt"
+    ]
+  },
+  "prompt": "I står i fyrtårnets lanternerum. På søkortet er en ukendt rute tegnet med rødt kridt.",
+  "weather": {
+    "clear": "Himlen er klar. Man kan se helt til fastlandet.",
+    "cloudy": "Et lavt skydække ligger over sundet.",
+    "fog": "Tågen skjuler kysten. Hold ørerne åbne for tågehornet.",
+    "rain": "Regnen trommer på ruderne. Træd tættere på for at høre bedre.",
+    "snow": "Det sner. Trappen udenfor er glat.",
+    "thunder": "Det tordner. Hold afstand til det åbne vindue."
+  },
+  "chance": 100
+}

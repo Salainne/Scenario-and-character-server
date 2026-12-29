@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);**/*.state/**</DefaultItemExcludes>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ScenarioServer.Tests" />
+    <!-- Deploy the program separately so publishing a release cannot replace a live catalog. -->
+    <Content Update="Data/**/*" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ScenarioServer.Tests/ScenarioServer.Tests.csproj" />
+  <Project Path="ScenarioServer/ScenarioServer.csproj" />
+</Solution>

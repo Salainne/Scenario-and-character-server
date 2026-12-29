@@ -1,0 +1,107 @@
+# @url er testklientens destination. Serverens lytteadresser sættes ved start med --urls.
+# Brug serverens konkrete IP fra andre maskiner. Se "Adgang fra en anden maskine" i README.
+@url = http://127.0.0.1:5188
+
+### Test forbindelsen uden nøgle eller ændringer i Scenebogen
+GET {{url}}/health
+
+### Figurens aktuelle påklædning uden at oprette en chat (samme X-Api-Key som ved promptkald)
+GET {{url}}/api/character/agnes
+
+### Vælg en bestemt dag, periode og et scenarie
+GET {{url}}/api/character/agnes?scenario=fyret&localDate=2026-12-18&localTime=13:41
+
+# Med Scenario__ApiKey skal alle POST-kald have headeren X-Api-Key.
+# Hvis Rider har miljøvariablen, kan du bruge denne linje under Content-Type
+# X-Api-Key: {{$env.Scenario__ApiKey}}
+
+### Første kald med nyt chat-id opretter en kopi under Aktive scenarier
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "Agnes", "chatId": "demo-agnes-1", "localTime": "22:00" }
+
+### Læs chatfigurens aktuelle tøj efter eventuelle ændringer under Aktive scenarier
+GET {{url}}/api/character/agnes?chatId=demo-agnes-1
+
+### Læs chatstatus uden at ændre ventetid eller hente en ny prompt
+POST {{url}}/api/command
+Content-Type: application/json
+
+{ "model": "Agnes", "chatId": "demo-agnes-1", "command": "/status" }
+
+### Samme chat næste morgen beholder aftenens aktivitet, påklædning og vejr som baggrund
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "Agnes", "chatId": "demo-agnes-1", "localTime": "08:00" }
+
+### Som filteret ved første besked. Brug en særskilt testchat, da sceneMode registrerer leveringen.
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "Agnes", "chatId": "demo-scene", "sceneMode": "changes", "sceneTurnId": "turn-1" }
+
+### Næste besked. Uden ændringer bliver sceneUpdate "unchanged" og context tom.
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "Agnes", "chatId": "demo-scene", "sceneMode": "changes", "sceneTurnId": "turn-2" }
+
+### Et nyt chat-id om morgenen får sin egen åbning
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "Agnes", "chatId": "demo-agnes-2", "localTime": "08:00" }
+
+### Fast model uden chat-id gemmer ingen kopi
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "agnes-fyr" }
+
+### Prøv Open WebUI-variabler uden at gemme en chat. Indsæt først variablerne i figurens eller scenens tekst.
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{
+  "model": "agnes-fyr",
+  "variables": {
+    "CURRENT_WEEKDAY": "Friday",
+    "CURRENT_DATETIME": "2026-12-18 13:41:07",
+    "USER_NAME": "Louise",
+    "USER_GENDER": "kvinde",
+    "USER_BIRTH_DATE": "1990-12-19",
+    "USER_LOCATION": "Nyborg"
+  }
+}
+
+### Standard mellem nattevagten og morgenens første aktivitet
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "agnes-fyr", "routineOnly": true, "localDate": "2026-12-18", "localTime": "06:30" }
+
+### Samme tidspunkt næste dag
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "agnes-fyr", "routineOnly": true, "localDate": "2026-12-19", "localTime": "06:30" }
+
+### Prøv eftermiddagen i regnvejr
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "agnes-fyr", "localTime": "13:41", "weather": "rain" }
+
+### Samme figur, anden scene
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "agnes-fyr", "scenario": "kroen", "localTime": "07:30", "weather": "snow" }
+
+### En anden figur
+POST {{url}}/api/prompt
+Content-Type: application/json
+
+{ "model": "birk-kro" }

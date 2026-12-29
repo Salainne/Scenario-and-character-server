@@ -1,0 +1,19 @@
+{
+  "schema_version": 5,
+  "name": "Brevet i skoven",
+  "participants": {
+    "agnes": {
+      "from": "21:00",
+      "to": "06:00"
+    }
+  },
+  "prompt": "Du løber gennem skoven i den regnvåde nat. En ugle stryger lavt over stien og taber et forseglet brev i din favn. På forsiden står dit navn.",
+  "outfits": {
+    "agnes": [
+      "olietoj",
+      "kystvagt",
+      "hverdagsstrik"
+    ]
+  },
+  "chance": 100
+}

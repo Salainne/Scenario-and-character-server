@@ -1,0 +1,25 @@
+{
+  "schema_version": 5,
+  "name": "Havnekroen",
+  "participants": {
+    "birk": {},
+    "agnes": {
+      "from": "18:00",
+      "to": "23:00"
+    }
+  },
+  "outfits": {
+    "agnes": [
+      "hverdagsstrik",
+      "arbejde",
+      "aften",
+      "kystvagt"
+    ]
+  },
+  "prompt": "I sidder ved langbordet på havnekroen. Midt på bordet ligger et brev uden afsender.",
+  "weather": {
+    "rain": "Regnvåde frakker hænger ved døren.",
+    "snow": "Det sner udenfor. Gør plads ved kakkelovnen."
+  },
+  "chance": 100
+}

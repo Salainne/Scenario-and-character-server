@@ -1,0 +1,50 @@
+const paths = {
+  monitor: '<rect x="2.5" y="3.5" width="19" height="13.5" rx="2"/><path d="M12 17v4M8 21h8"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2m4 0h2m-8 3h2"/>',
+  left: '<path d="m15 6-6 6 6 6"/>',
+  list: '<path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/>',
+  spark: '<path d="m10 3 2.2 6.8L19 12l-6.8 2.2L10 21l-2.2-6.8L1 12l6.8-2.2L10 3ZM19 2v6m-3-3h6m-2 12v4m-2-2h4"/>',
+  archive: '<rect x="2.5" y="4" width="19" height="4.5" rx="1"/><path d="M4.5 9v9a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V9M10 12.5h4"/>',
+  scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8 20 20M8 16 20 4"/>',
+  up: '<path d="m5 15 7-7 7 7"/>',
+  down: '<path d="m5 9 7 7 7-7"/>',
+  pulse: '<path d="M2 12h5l3-9 4 18 3-9h5"/>',
+  pause: '<path d="M8 5v14M16 5v14" stroke-width="3"/>',
+  copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H5a2 2 0 0 0-2 2v10h2"/>',
+  camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
+  active:
+    '<path d="M21 11a9 9 0 1 1-17 4L2 21l6-2M4 15a9 9 0 0 1 11-12"/><circle cx="19" cy="5" r="3" fill="currentColor" stroke="none"/><path d="M9 11h.1m3 0h.1m3 0h.1"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/>',
+  people:
+    '<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 4a4 4 0 0 1 0 7m2 3q4 1 4 7"/>',
+  person: '<circle cx="12" cy="7.5" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
+  scene:
+    '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 3 3 5-6 5 6"/><circle cx="8" cy="8" r="1.4"/>',
+  model: '<path d="m12 2 9 5v10l-9 5-9-5V7zm0 10 9-5m-9 5L3 7m9 5v10M7 5l9 5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/>',
+  shirt: '<path d="m8 3-6 3 2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0Z"/>',
+  hanger: '<path d="M9 6a3 3 0 1 1 4 3l-1 1v2L2 18v2h20v-2l-10-6"/>',
+  external: '<path d="M14 3h7v7M21 3 10 14M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>',
+  edit: '<path d="M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1zm10-10 4 4"/>',
+  play: '<path d="M6 4q0-2 2-1l13 8q1 1 0 2L8 21q-2 1-2-1z"/>',
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  close: '<path d="m6 6 12 12M6 18 18 6"/>',
+  right: '<path d="m9 6 6 6-6 6"/>',
+  shuffle: '<path d="M3 6h3c5 0 6 12 11 12h4m-3-3 3 3-3 3M3 18q4 1 7-4m4-5q2-4 7-3m-3-3 3 3-3 3"/>',
+  dawn: '<path d="M2 17h20M5 21h14M7 17a5 5 0 0 1 10 0M12 9V2M9 5l3-3 3 3M4 9l2 2m12 0 2-2"/>',
+  sun: '<circle cx="12" cy="12" r="4.7"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  day: '<path d="M5 15a5 5 0 1 1 9-4M9 2v2M2 11h1m0-6 1.5 1.5M15 5l-1.5 1.5M10 21a3 3 0 0 1 0-6 5 5 0 0 1 10 0 3 3 0 0 1-1 6Z"/>',
+  dusk: '<path d="M2 17h20M5 21h14M7 17a5 5 0 0 1 10 0M12 9V2M9 6l3 3 3-3M4 9l2 2m12 0 2-2"/>',
+  night: '<path d="M20 15a9 9 0 0 1-11-12 9.5 9.5 0 1 0 11 12Zm-3-13v6m-3-3h6m0 4v3m-1.5-1.5h3"/>',
+  fallback: '<path d="m12 2 2.8 6.4 6.9.8-5 5 1.2 7L12 18l-6 3.2 1.3-7-5-5 6.9-.8z"/>',
+  check: '<path d="m4 12 5 5L20 6"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/>',
+  settings:
+    '<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+};
+export function icon(key, size = 18) {
+  return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[key]}</svg>`;
+}
