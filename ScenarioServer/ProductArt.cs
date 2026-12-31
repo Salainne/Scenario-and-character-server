@@ -48,10 +48,11 @@ internal sealed partial class CharacterSheets
     private static JsonObject ProductPrompt(string model, Product product)
     {
         var subject = product.Kind == "wardrobe"
-            ? "a single wardrobe item, showing a matching pair for paired items"
+            ? "a single garment or accessory, showing a pair only for items worn as two separate pieces"
             : $"an outfit of exactly {product.Pieces.Length} listed items laid out together, each piece fully visible";
         var instructions = $"""
             Write one English positive Stable Diffusion prompt for a studio product photograph of {subject}.
+            {ClothingTranslation}
             Use a top-down flat lay on a plain neutral background, soft light, sharp textures, centered square
             composition, full product in frame with a small margin. Make the silhouette legible at icon size.
             Show the listed products alone. Exclude people, body parts, mannequins, hangers, props, text and borders.

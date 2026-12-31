@@ -218,7 +218,9 @@ public sealed class ComfyUiTests
             Assert.Equal("paint", prompt["tool_ids"]![0]!.ToString());
             Assert.Equal("legacy", prompt["params"]!["function_calling"]!.ToString());
             Assert.False(prompt.ContainsKey("chat_id"));
-            Assert.Contains("studio product photograph", prompt["messages"]![0]!["content"]!.ToString());
+            var instructions = prompt["messages"]![0]!["content"]!.ToString();
+            Assert.Contains("studio product photograph", instructions);
+            Assert.Contains("Translate all garment, accessory and outfit names and descriptions into natural English", instructions);
             var source = prompt["messages"]![1]!["content"]!.ToString();
             Assert.Contains("gul frakke", source);
             Assert.DoesNotContain("Agnes", source);
@@ -444,6 +446,22 @@ public sealed class ComfyUiTests
         Assert.Contains(rule, instructions);
         if (boots) Assert.Contains("wearing only", instructions);
         Assert.StartsWith($"Current clothes: {expected}\nCharacter: Agnes\n", messages[1]!["content"]!.ToString());
+    }
+
+    [Fact]
+    public void SheetRequestsFullTranslationOfMixedAndCapitalizedClothingNames()
+    {
+        var slots = new ClothingSlots
+        {
+            Legs = [new("pants", "Pyjamas bukser", "blå bomuld")],
+            Shoes = [new("boots", "Gummistøvler", null)]
+        };
+        var state = new CharacterStatus("a", "Agnes", null, null, null, null, null, null, slots);
+        var messages = CharacterSheets.DrawingRequest("writer", state, "Fyrmester")["messages"]!;
+        var instructions = messages[0]!["content"]!.ToString();
+        Assert.Contains("Translate all garment, accessory and outfit names and descriptions into natural English", instructions);
+        Assert.Contains("mixed-language phrases in full", instructions);
+        Assert.Contains("Pyjamas bukser (blå bomuld), Gummistøvler", messages[1]!["content"]!.ToString());
     }
 
     [Fact]

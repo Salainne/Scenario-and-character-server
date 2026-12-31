@@ -214,6 +214,12 @@ internal sealed partial class CharacterSheets(CatalogStore catalog, ActiveScenar
         }
     }
 
+    private const string ClothingTranslation = """
+        Translate all garment, accessory and outfit names and descriptions into natural English, including
+        colours and materials. Treat capitalized item names as descriptive labels. Translate compound words
+        and mixed-language phrases in full. Check that every clothing term in the final prompt is English.
+        """;
+
     internal static JsonObject DrawingRequest(string model, CharacterStatus state, string systemPrompt)
     {
         // Count actual layers. A single garment description can contain commas.
@@ -232,6 +238,7 @@ internal sealed partial class CharacterSheets(CatalogStore catalog, ActiveScenar
             Current clothes is the complete list of all garments and accessories. Never add anything to it.
             Ignore clothing suggested by appearance, backstory, occupation or setting. Never fill gaps in the outfit.
             Describe the wardrobe immediately after framing. {wardrobeRule}
+            {ClothingTranslation}
             Do not render text, labels, equipment panels or a collage. Do not call image or video generators.
             Return only the English visual prompt, no dialogue, reasoning, Markdown or explanation.
             """;
