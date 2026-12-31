@@ -8,7 +8,9 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
 {
     internal sealed record Draft(string? Model, string? Kind, string? Instructions = null,
         string? Description = null, string? Context = null, int Count = 5, string Length = "medium",
-        string Language = "auto", bool AppendBackstory = false);
+        string Language = "auto", bool AppendBackstory = false, string? Slot = null);
+
+    private sealed record GarmentSuggestion(string Name, string Description);
 
     internal async Task<IResult> ModelsAsync(CancellationToken token)
     {
@@ -32,32 +34,55 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
     internal async Task<IResult> WriteAsync(Draft draft, CancellationToken token)
     {
         var activities = draft.Kind == "activities";
+        var garments = draft.Kind == "garments";
+        var slot = draft.Slot is "ring1" or "ring2" ? "ring" : draft.Slot;
+        var guide = garments && slot != null ? GarmentGuides.GetValueOrDefault(slot) : null;
+        if (garments && (guide is null || !Character.Slots.Contains(draft.Slot)))
+            return Results.BadRequest("Vælg en gyldig plads i garderoben.");
         if (string.IsNullOrWhiteSpace(draft.Model) || draft.Model.Length > 512 || draft.Model.Any(char.IsControl) ||
-            draft.Kind is not ("activities" or "scenario" or "character" or "appearance" or "artwork") || draft.Count is < 1 or > 10 ||
+            draft.Kind is not ("activities" or "garments" or "scenario" or "character" or "appearance" or "artwork") || draft.Count is < 1 or > 10 ||
             (draft.AppendBackstory && (draft.Kind != "character" || string.IsNullOrWhiteSpace(draft.Description))) ||
             draft.Length is not ("short" or "medium" or "long") || draft.Language is not ("auto" or "da" or "en") ||
             draft.Context?.Length > 1000 || draft.Instructions?.Length > 4000 || draft.Description?.Length > (draft.Kind == "artwork" ? 64000 : 20000) ||
-            (string.IsNullOrWhiteSpace(draft.Instructions) && (activities || string.IsNullOrWhiteSpace(draft.Description))))
+            (!garments && string.IsNullOrWhiteSpace(draft.Instructions) && (activities || string.IsNullOrWhiteSpace(draft.Description))))
             return Results.BadRequest("Kontrollér model, tekst, antal, længde og sprog.");
 
         var settings = connection.Read();
         if (settings is null) return Results.BadRequest("Tilslut Open WebUI under Indstillinger.");
 
-        var request = DraftRequest(draft.Model.Trim(), SystemPrompt(draft, activities),
+        var system = SystemPrompt(draft, activities, guide);
+        var task = guide != null ? GarmentTask(draft, guide) :
             $"Context\n{draft.Context?.Trim()}\n\n" +
             (activities ? "" : $"Original text\n{draft.Description?.Trim()}\n\n") +
-            $"Directions\n{draft.Instructions?.Trim()}");
+            $"Directions\n{draft.Instructions?.Trim()}";
         try
         {
             using var http = connection.CreateClient(settings);
-            using var response = await http.PostAsJsonAsync("api/chat/completions", request, token);
-            if (!response.IsSuccessStatusCode)
-                return Failure("Open WebUI afviste skrivekaldet. Kontrollér model og adgang.", (int)response.StatusCode);
+            string? content;
+            for (var attempt = 0; ; attempt++)
+            {
+                var request = DraftRequest(draft.Model.Trim(), system, task);
+                using var response = await http.PostAsJsonAsync("api/chat/completions", request, token);
+                if (!response.IsSuccessStatusCode)
+                    return Failure("Open WebUI afviste skrivekaldet. Kontrollér model og adgang.", (int)response.StatusCode);
 
-            var reply = await response.Content.ReadFromJsonAsync<JsonElement>(token);
-            var content = ReadText(reply);
-            if (string.IsNullOrWhiteSpace(content))
-                return Failure("Modellen gav ingen færdig tekst. Prøv igen eller vælg en anden model.");
+                var reply = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+                content = ReadText(reply);
+                if (string.IsNullOrWhiteSpace(content))
+                    return Failure("Modellen gav ingen færdig tekst. Prøv igen eller vælg en anden model.");
+                if (guide is null) break;
+
+                var suggestions = Garments(content, draft.Count);
+                if (suggestions is null)
+                    return Failure("Modellen gav ikke det ønskede antal forskellige beklædningsdele med navn og prompttekst. Prøv igen.");
+                if (!suggestions.Any(item => WrongSlot(item, guide)))
+                    return Results.Ok(new { garments = suggestions });
+
+                if (attempt > 0)
+                    return Failure("Modellen foreslog tøj til andre pladser to gange. Prøv at angive en bestemt tøjtype.");
+                task += $"\nYour last list mixed clothing types. Replace it with {draft.Count} variations of {guide.Type} only. " +
+                    "Check each name and description before returning the list.";
+            }
             if (!activities) return Results.Ok(new { description = content });
 
             var items = Activities(content);
@@ -77,7 +102,63 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
         }
     }
 
-    private static string SystemPrompt(Draft draft, bool activities)
+    // The examples also catch familiar mismatches in replies. They are not an allow-list.
+    private sealed record GarmentGuide(string Type, string[] English, string[] Danish);
+
+    private static readonly Dictionary<string, GarmentGuide> GarmentGuides = new()
+    {
+        ["head"] = new("headwear", ["hat", "cap", "beanie", "helmet", "headband", "bonnet"],
+            ["hue", "hat", "kasket", "hjelm", "pandebånd", "diadem"]),
+        ["body"] = new("upper-body clothing", ["shirt", "sweater", "jacket", "coat", "apron", "vest", "blouse"],
+            ["skjorte", "trøje", "jakke", "frakke", "forklæde", "vest", "bluse"]),
+        ["hands"] = new("gloves or mittens", ["gloves", "mittens", "gauntlets"], ["handsker", "vanter", "luffer"]),
+        ["ring"] = new("finger rings", ["ring", "signet ring", "gold ring", "silver ring"], ["fingerring", "seglring", "sølvring", "guldring"]),
+        ["underwear"] = new("underwear", ["briefs", "boxers", "bra", "panties", "undershirt"],
+            ["underbukser", "trusser", "undertrøje", "bh"]),
+        ["legs"] = new("legwear (trousers unless another type of legwear is requested)",
+            ["trousers", "pants", "jeans", "chinos", "leggings", "shorts", "skirt"],
+            ["bukser", "jeans", "benklæder", "chinos", "shorts", "nederdel"]),
+        ["shoes"] = new("footwear", ["boots", "shoes", "sneakers", "sandals", "slippers"],
+            ["støvler", "sko", "sandaler", "støvletter", "hjemmesko"])
+    };
+
+    // Danish compounds end in the garment noun. Try longer suffixes first so e.g.
+    // "underbukser" match underwear before the shorter "bukser" can match legwear.
+    private static readonly (string Noun, GarmentGuide Guide)[] DanishNouns = GarmentGuides.Values
+        .SelectMany(guide => guide.Danish.Select(noun => (Noun: noun, Guide: guide)))
+        .OrderByDescending(entry => entry.Noun.Length).ToArray();
+
+    private static GarmentGuide? RecognizeGarment(string text)
+    {
+        foreach (Match match in Regex.Matches(text.ToLowerInvariant(), @"[\p{L}]+"))
+        {
+            var word = match.Value;
+            if (word is "med" or "with") break;
+            foreach (var (noun, guide) in DanishNouns)
+                if (word.EndsWith(noun, StringComparison.Ordinal)) return guide;
+            foreach (var guide in GarmentGuides.Values)
+                if (guide.English.Contains(word)) return guide;
+        }
+        return null;
+    }
+
+    private static bool WrongSlot(GarmentSuggestion item, GarmentGuide expected)
+    {
+        var detected = RecognizeGarment(item.Name) ?? RecognizeGarment(item.Description);
+        return detected != null && detected != expected;
+    }
+
+    private static string GarmentTask(Draft draft, GarmentGuide guide)
+    {
+        var examples = draft.Language == "da" ? guide.Danish : guide.English;
+        var style = string.IsNullOrWhiteSpace(draft.Instructions) ? "" : $"Style preferences\n{draft.Instructions.Trim()}\n\n";
+        return $"Context\n{draft.Context?.Trim()}\n\n{style}" +
+            $"Generate exactly {draft.Count} alternatives for the same slot \"{draft.Slot}\". " +
+            $"Every single suggestion must be {guide.Type}. Examples: {string.Join(", ", examples.Take(4))}. " +
+            "The character will choose just one. Return only JSON with a garments array of name and description pairs.";
+    }
+
+    private static string SystemPrompt(Draft draft, bool activities, GarmentGuide? guide)
     {
         if (draft.Kind == "artwork")
             return """
@@ -88,6 +169,24 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
                 placeholders, private details, labels, explanations, negative prompts and Markdown.
                 Return only the English prompt, ready to use in a text encoder.
                 """;
+        var language = draft.Language switch
+        {
+            "da" => "Write in Danish.",
+            "en" => "Write in English.",
+            _ when draft.Kind == "garments" => "Match the directions or the character’s role. Default to Danish if unclear.",
+            _ => "Match the language of the original text, or of the directions if there is no original."
+        };
+        if (guide != null)
+        {
+            return $$"""
+                Design exactly {{draft.Count}} alternatives for ONE slot: "{{draft.Slot}}". All must be {{guide.Type}}. {{language}}
+                Each alternative must fit the same body part and all selected categories. Include the item type in each name.
+                Vary cut, material, colour and details. Each item is one garment or a matching pair, never a full outfit.
+                Give each a unique, short display name and a descriptive noun phrase for a list of worn items.
+                Use natural articles and plurals. Omit the wearer, verbs, trailing punctuation and numbering.
+                Return only JSON in this format: {"garments":[{"name":"...","description":"..."}]}
+                """;
+        }
         var task = draft.Kind switch
         {
             "activities" =>
@@ -123,12 +222,6 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
             (false, "short") => "1–2 sentences",
             (false, "medium") => "3–5 sentences",
             _ => "6–9 sentences"
-        };
-        var language = draft.Language switch
-        {
-            "da" => "Write in Danish.",
-            "en" => "Write in English.",
-            _ => "Match the language of the original text, or of the directions if there is no original."
         };
         var variables = draft.AppendBackstory ? "" : "Keep all {{...}} template variables verbatim. ";
         return $"You are a writing assistant for a game master. {task} Aim for {length}. {language} " +
@@ -173,6 +266,31 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
         if (line >= 0 && text.StartsWith("```", StringComparison.Ordinal) && text.EndsWith("```", StringComparison.Ordinal))
             text = text[(line + 1)..^3].Trim();
         return text;
+    }
+
+    // Only the two editable text fields can come from the model. The editor owns IDs, slots and categories.
+    private static List<GarmentSuggestion>? Garments(string content, int count)
+    {
+        using var json = JsonDocument.Parse(content);
+        var root = json.RootElement;
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("garments", out var array)) root = array;
+        if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() != count) return null;
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<GarmentSuggestion>(count);
+        foreach (var item in root.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object ||
+                !item.TryGetProperty("name", out var label) || label.ValueKind != JsonValueKind.String ||
+                !item.TryGetProperty("description", out var text) || text.ValueKind != JsonValueKind.String)
+                return null;
+            var name = label.GetString()!.Trim();
+            var description = text.GetString()!.Trim();
+            if (name.Length is 0 or > 120 || name.Any(char.IsControl) ||
+                description.Length is 0 or > 1000 || !names.Add(name)) return null;
+            result.Add(new(name, description));
+        }
+        return result;
     }
 
     private static string[] Activities(string content)

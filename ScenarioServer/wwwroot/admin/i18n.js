@@ -90,6 +90,11 @@ const errors = {
     'Open WebUI rejected the writing request. Check the model and permissions.',
   'Modellen gav ingen færdig tekst. Prøv igen eller vælg en anden model.':
     'The model did not return a complete text. Try again or choose another model.',
+  'Vælg en gyldig plads i garderoben.': 'Choose a valid wardrobe slot.',
+  'Modellen foreslog tøj til andre pladser to gange. Prøv at angive en bestemt tøjtype.':
+    'The model suggested clothing for other slots twice. Try specifying an item type.',
+  'Modellen gav ikke det ønskede antal forskellige beklædningsdele med navn og prompttekst. Prøv igen.':
+    'The model did not return the requested number of distinct garments with names and prompt text. Try again.',
   'Modellen gav ikke det ønskede antal forskellige aktiviteter. Prøv igen.':
     'The model did not return the requested number of distinct activities. Try again.',
   'Open WebUI svarede ikke i tide. Prøv igen.': 'Open WebUI timed out. Try again.',

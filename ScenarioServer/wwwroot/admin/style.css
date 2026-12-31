@@ -1033,8 +1033,28 @@ dialog button:disabled {
   align-items: flex-start;
   gap: 12px;
 }
-.writer-item input {
+.writer-item > input {
   margin-top: 12px;
+}
+.garment-draft {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.garment-draft:disabled {
+  background: var(--inset);
+  color: var(--muted);
+}
+footer:has(> .writer-button) {
+  flex-wrap: wrap;
+}
+footer > .writer-button {
+  min-height: 40px;
 }
 .writer-item textarea {
   field-sizing: content;

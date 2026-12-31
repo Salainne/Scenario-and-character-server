@@ -31,9 +31,11 @@ export function setupTextWriter(form, getContext) {
   });
 }
 
-function preferences(kind, context, original) {
+function preferences(kind, context, original, directions) {
   const activities = kind === 'activities';
+  const garments = kind === 'garments';
   const hint = {
+    garments: t('For example, hard-wearing work clothes in dark colours.'),
     activities: t('For example, everyday tasks for a lighthouse keeper on a windy morning.'),
     scenario: t('For example, polish the text and bring out the magic of the book on the old wooden table.'),
     character: t('For example, explain how a shipwreck in her youth shaped her fear of fog.'),
@@ -47,19 +49,19 @@ function preferences(kind, context, original) {
       ${t('Keep the original prompt and add a new backstory paragraph')}</label>` : ''}
     <div class="writer-options">
       <label>${t('Open WebUI model')}<select name="model" required></select></label>
-      ${activities ? `<label>${t('Count')}<input type="number" name="count" value="5" min="1" max="10" required></label>` : ''}
+      ${activities || garments ? `<label>${t('Count')}<input type="number" name="count" value="5" min="1" max="10" required></label>` : ''}
     </div>
     <p class="hint" data-model-note hidden></p>
-    <label>${activities ? t('What could the character do?') : t('Writing instructions')}
-      <textarea name="instructions" maxlength="4000" rows="3" placeholder="${esc(hint)}" ${original ? '' : 'required'}></textarea></label>
+    <label>${garments ? t('Style or details (optional)') : activities ? t('What could the character do?') : t('Writing instructions')}
+      <textarea name="instructions" maxlength="4000" rows="3" placeholder="${esc(hint)}" ${original || garments ? '' : 'required'}>${esc(directions)}</textarea></label>
     ${original && kind !== 'character' ? `<p class="hint">${t('Leave blank to expand the original. Add instructions to guide a rewrite.')}</p>` : ''}
-    <div class="split">
-      <label>${activities ? t('Length per activity') : t('Length')}
+    <div${garments ? '' : ' class="split"'}>
+      ${garments ? '' : `<label>${activities ? t('Length per activity') : t('Length')}
         <select name="size">
           <option value="short" ${activities ? 'selected' : ''}>${activities ? t('1 sentence') : t('1–2 sentences')}</option>
           <option value="medium" ${activities ? '' : 'selected'}>${activities ? t('2–3 sentences') : t('3–5 sentences')}</option>
           <option value="long">${activities ? t('4–5 sentences') : t('6–9 sentences')}</option>
-        </select></label>
+        </select></label>`}
       <label>${t('Language')}<select name="language">
         <option value="auto">${t('Match text')}</option><option value="da">Dansk</option><option value="en">English</option>
       </select></label>
@@ -70,10 +72,22 @@ function preferences(kind, context, original) {
   </fieldset>`;
 }
 
-export function openWriter({ kind, context, description, apply }) {
-  const activities = kind === 'activities';
+function garmentDraft(item, i) {
+  return `<div class="writer-item">
+    <input type="checkbox" checked aria-label="${t('Include suggestion {n}', { n: i + 1 })}">
+    <fieldset class="garment-draft">
+      <label>${t('Name')}<input name="garmentName" required value="${esc(item.name)}"></label>
+      <label>${t('Prompt text')}<textarea rows="2">${esc(item.description)}</textarea></label>
+    </fieldset>
+  </div>`;
+}
+
+export function openWriter({ kind, context, description, slot, directions = '', apply }) {
+  const garments = kind === 'garments';
+  const multiple = kind === 'activities' || garments;
   const character = kind === 'character';
   const title = {
+    garments: t('Create garments with AI'),
     activities: t('Suggest activities with AI'),
     scenario: t('Expand with AI'),
     character: t('Character backstory'),
@@ -81,11 +95,12 @@ export function openWriter({ kind, context, description, apply }) {
   }[kind];
   const original = description ? `<details><summary>${character ? t('Original system prompt') : t('Original description')}</summary>
     <p class="prose">${esc(description)}</p></details>` : '';
-  const controls = preferences(kind, context, original);
+  const controls = preferences(kind, context, original, directions);
   const fields = `${controls}<p role="status">${t('Loading models…')}</p>
     <div class="writer-review" hidden>
-      <div class="writer-actions"><h3>${activities ? t('Review suggestions') : t('Review draft')}</h3>
+      <div class="writer-actions"><h3>${multiple ? t('Review suggestions') : t('Review draft')}</h3>
         <button type="button" class="link" data-revise>${icon('edit', 16)}${t('Adjust request')}</button></div>
+      ${garments ? `<p class="writer-context">${esc(context)}</p>` : ''}
       <div data-drafts></div>
     </div>`;
   const generate = icon('spark', 17) + t('Generate');
@@ -94,6 +109,14 @@ export function openWriter({ kind, context, description, apply }) {
       // Keep Cancel usable while the model is working.
       if (!submit.disabled) requestDraft();
       return false;
+    }
+    if (garments) {
+      const items = [...drafts.querySelectorAll('.garment-draft:not(:disabled)')].map((row) => ({
+        name: row.querySelector('input').value.trim(),
+        description: row.querySelector('textarea').value.trim(),
+      }));
+      if (!items.length) throw new Error(t('Select at least one non-empty suggestion.'));
+      return apply(items);
     }
     const selected = [...drafts.querySelectorAll('textarea:enabled')].map((el) => el.value.trim());
     if (!selected.length || selected.some((s) => !s)) throw new Error(t('Select at least one non-empty suggestion.'));
@@ -155,7 +178,8 @@ export function openWriter({ kind, context, description, apply }) {
     review.hidden = false;
     const append = appendBackstory?.checked;
     const label = append ? t('New paragraph') : character ? t('New system prompt') : t('New description');
-    drafts.innerHTML = activities ? result.activities.map((item, i) => `
+    drafts.innerHTML = garments ? result.garments.map(garmentDraft).join('') :
+      multiple ? result.activities.map((item, i) => `
       <div class="writer-item">
         <input type="checkbox" checked aria-label="${t('Include suggestion {n}', { n: i + 1 })}">
         <textarea rows="2" aria-label="${t('Suggestion {n}', { n: i + 1 })}">${esc(item)}</textarea>
@@ -176,8 +200,9 @@ export function openWriter({ kind, context, description, apply }) {
     }
     function selection() {
       const checked = drafts.querySelectorAll('input:checked').length;
-      submit.disabled = activities && checked === 0;
-      submit.textContent = activities ? t('Add selected ({count})', { count: checked })
+      submit.disabled = multiple && checked === 0;
+      submit.textContent = garments ? t('Save selected ({count})', { count: checked })
+        : multiple ? t('Add selected ({count})', { count: checked })
         : append ? t('Add paragraph') : character ? t('Use system prompt') : t('Use description');
     }
     drafts.onchange = (event) => {
@@ -197,8 +222,8 @@ export function openWriter({ kind, context, description, apply }) {
     status.hidden = false;
     const payload = {
       kind, model: model.value.trim(), context, description, appendBackstory: appendBackstory?.checked,
-      instructions: instructions.value.trim(), count: activities ? count.valueAsNumber : 1,
-      length: size.value, language: language.value,
+      instructions: instructions.value.trim(), count: multiple ? count.valueAsNumber : 1,
+      slot, length: size?.value, language: language.value,
     };
     try {
       const { data } = await api('open-webui/write', payload, null, 'POST', controller.signal);

@@ -2,6 +2,7 @@ import { t, locale, labels } from './i18n.js';
 import { icon } from './icons.js';
 import {
   categoryField,
+  categoryLabel,
   clothingFields,
   manageCategories,
   readClothing,
@@ -193,6 +194,46 @@ function makeId(value) {
 function put(dict, key, value) {
   Object.defineProperty(dict, key, { value, configurable: true, enumerable: true, writable: true });
 }
+
+// Start from the current form, even when the name for manual creation is still blank.
+function setupGarmentWriter(form, data, current, save) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'writer-button';
+  button.innerHTML = icon('spark', 17) + t('Create with AI');
+  form.querySelector('footer').prepend(button);
+  button.onclick = () => {
+    const character = data.characters[current];
+    const fields = new FormData(form);
+    const slot = fields.get('slot');
+    const categories = fields.getAll('categories');
+    const context = [character.name || current, character.title, slots[slot], categories.length && categoryLabel(data, categories)]
+      .filter(Boolean).join(' · ');
+    openWriter({
+      kind: 'garments', context, slot,
+      directions: [fields.get('name').trim(), fields.get('description').trim()].filter(Boolean).join('\n'),
+      apply: async (items) => {
+        const draft = structuredClone(data);
+        const wardrobe = draft.characters[current].wardrobe ??= {};
+        const normalize = (name) => name.trim().normalize().toLowerCase().replace(/\s+/g, ' ');
+        const used = new Set(Object.values(wardrobe).filter((item) => item.slot === slot).map((item) => normalize(item.name)));
+        for (const { name, description } of items) {
+          if (!name) throw new Error(t('Enter a name.'));
+          if (used.has(normalize(name)))
+            throw new Error(t('“{name}” is already used in this slot. Rename it or uncheck it.', { name }));
+          used.add(normalize(name));
+          const base = makeId(name);
+          let id = base;
+          for (let n = 2; Object.hasOwn(wardrobe, id); n++) id = `${base}-${n}`;
+          put(wardrobe, id, { name, slot, categories, description: description || undefined });
+        }
+        await save(draft);
+        form.closest('dialog').close();
+      },
+    });
+  };
+}
+
 function weatherLocation(latitude, longitude) {
   if (!latitude && !longitude) return undefined;
   if (!latitude || !longitude) throw new Error(t('Enter both latitude and longitude or clear both fields.'));
@@ -572,6 +613,7 @@ export function edit(kind, id, data, current, save, initialModelId) {
       });
     };
   }
+  if (creation && kind === 'wardrobe') setupGarmentWriter(form, data, current, save);
   if (kind === 'models') setupModelTools(form);
   setupClothingFields(form, data);
   if (kind === 'characters' || kind === 'scenarios') {

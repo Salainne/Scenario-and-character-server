@@ -179,6 +179,13 @@ export default {
   'Allow automatic starts and follow-ups for this template. Turning it off also pauses follow-ups in existing chats.':
     'Tillad automatisk start og opfølgning i dette scenarie. Slår du det fra, sættes opfølgninger i eksisterende chats også på pause.',
   'Follow-ups allowed': 'Opfølgning tilladt',
+  'Create with AI': 'Opret med AI',
+  'Create garments with AI': 'Opret tøj med AI',
+  'Style or details (optional)': 'Stil eller detaljer (valgfrit)',
+  'For example, hard-wearing work clothes in dark colours.': 'Fx slidstærkt arbejdstøj i mørke farver.',
+  'Save selected ({count})': 'Gem valgte ({count})',
+  '“{name}” is already used in this slot. Rename it or uncheck it.':
+    'Navnet “{name}” er allerede brugt på denne plads. Ret navnet, eller fjern fluebenet.',
   'Suggest activities with AI': 'Foreslå aktiviteter med AI',
   'Expand with AI': 'Udvid med AI',
   'Character backstory': 'Figurens baggrund',
