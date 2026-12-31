@@ -79,6 +79,13 @@ internal static class Admin
             store.Image(scene, id, response));
         gallery.MapDelete("/{id}", (string scene, string id, ScenarioGallery store) => store.Remove(scene, id));
 
+        var sheets = api.MapGroup("/character-sheet");
+        sheets.MapGet("/", (string character, string? chatId, CharacterSheets service) => service.View(character, chatId));
+        sheets.MapPost("/render", (CharacterSheets.Request request, CharacterSheets service) => service.Start(request));
+        sheets.MapGet("/jobs/{id:guid}", (Guid id, CharacterSheets service) => service.Progress(id));
+        sheets.MapGet("/images/{look}", (string look, CharacterSheets service, HttpResponse response) =>
+            service.Image(look, response));
+
         var comfy = api.MapGroup("/comfyui");
         comfy.MapGet("/", (ComfyUi service) => service.Status());
         comfy.MapPut("/", (ComfyUi service, ComfyUi.Settings settings) => service.Save(settings));

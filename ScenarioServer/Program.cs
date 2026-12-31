@@ -39,6 +39,8 @@ builder.Services.AddSingleton<ActiveScenarios>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<ScenarioGallery>();
 builder.Services.AddSingleton<ComfyUi>();
+builder.Services.AddSingleton<CharacterSheets>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<CharacterSheets>());
 builder.Services.AddHttpClient("ComfyUI", client =>
     {
         client.Timeout = TimeSpan.FromSeconds(45);

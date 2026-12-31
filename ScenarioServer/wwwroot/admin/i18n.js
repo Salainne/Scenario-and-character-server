@@ -46,6 +46,15 @@ try {
 
 // The public API and the shared request log retain their original diagnostic strings.
 const errors = {
+  'Ukendt figur.': 'Unknown character.',
+  'Ukendt chat.': 'Unknown chat.',
+  'Chatten har ingen tøjstatus for denne figur.': 'This chat has no clothing data for this character.',
+  'Påklædning eller udseende er ændret. Opdatér figurarket.': 'Clothing or appearance has changed. Refresh the character sheet.',
+  'Tilslut Open WebUI og ComfyUI under Indstillinger.': 'Connect Open WebUI and ComfyUI in Settings.',
+  'Vælg en model til figurarket.': 'Choose a model for the character sheet.',
+  'Kunne ikke hente modellens værktøjer i Open WebUI.': 'Could not load the model’s tools from Open WebUI.',
+  'Kunne ikke danne figurens billede. Kontrollér forbindelser og workflow.':
+    'Could not draw the character. Check the connections and workflow.',
   'Vælg mellem 1 minut og 365 dage for hver scenariefrist.': 'Choose between 1 minute and 365 days for each time limit.',
   'En valgt mærkedag findes ikke, er gentaget eller er stadig i brug.':
     'A special day is missing, selected twice or still in use. Remove its selection or disable it instead.',
@@ -91,6 +100,8 @@ const errors = {
   'Modellen gav ingen færdig tekst. Prøv igen eller vælg en anden model.':
     'The model did not return a complete text. Try again or choose another model.',
   'Vælg en gyldig plads i garderoben.': 'Choose a valid wardrobe slot.',
+  'Modellen ramte ikke den ønskede tøjtype efter to forsøg. Prøv igen eller vælg en anden model.':
+    'The model missed the requested garment type twice. Try again or choose another model.',
   'Modellen foreslog tøj til andre pladser to gange. Prøv at angive en bestemt tøjtype.':
     'The model suggested clothing for other slots twice. Try specifying an item type.',
   'Modellen gav ikke det ønskede antal forskellige beklædningsdele med navn og prompttekst. Prøv igen.':

@@ -1,4 +1,5 @@
 import { showCalendar } from './calendar.js';
+import { mountSheet } from './sheet.js';
 import { icon } from './icons.js';
 import { categoryLabel } from './clothing.js';
 import { activities, api, calendarYear, daySummary, defaultActive, esc, localNow, names, options, rows, schedule, slots, weather } from './common.js';
@@ -18,6 +19,7 @@ const tabs = {
   periods: ['Daily routine', 'clock'],
   wardrobe: ['Wardrobe', 'shirt'],
   appearance: ['Appearance', 'scissors'],
+  sheet: ['Character sheet', 'sheet'],
   outfits: ['Outfits', 'hanger'],
   profile: ['Profile', 'person'],
 };
@@ -66,11 +68,27 @@ function themePicker() {
   </div>`;
 }
 
+const navigationKey = 'scenebook.navigation';
+
+function restoreNavigation() {
+  const people = data.characters;
+  current = Object.keys(people)[0];
+  try {
+    const saved = JSON.parse(localStorage.getItem(navigationKey));
+    if (!saved || typeof saved.section !== 'string' || !Object.hasOwn(sections, saved.section)) return;
+    section = saved.section;
+    if (typeof saved.current === 'string' && Object.hasOwn(people, saved.current)) {
+      current = saved.current;
+      if (typeof saved.tab === 'string' && Object.hasOwn(tabs, saved.tab)) tab = saved.tab;
+    } else if (section === 'character') section = 'characters';
+  } catch { /* Missing or blocked browser storage should never prevent sign-in. */ }
+}
+
 async function openCatalog() {
   const result = await api('catalog');
   await calendarYear(currentYear(result.data), true);
   ({ data, version } = result);
-  current = Object.keys(data.characters)[0];
+  restoreNavigation();
   render();
 }
 
@@ -106,6 +124,9 @@ function avatar(id, large = false) {
 
 function render() {
   stopView?.();
+  try {
+    localStorage.setItem(navigationKey, JSON.stringify({ section, current, tab }));
+  } catch { /* Navigation still works without storage. */ }
   stopView = null;
   delete page.dataset.layout;
   const person = current && data.characters[current];
@@ -168,6 +189,7 @@ function render() {
     return;
   }
   if (section === 'characters') return characterOverview();
+  if (tab === 'sheet') page.dataset.layout = 'sheet';
   page.innerHTML = `<section class="cover"><div class="banner">
     ${person.banner ? storedImage(person.banner, 'custom-banner') : ''}
     ${avatar(current, true)}
@@ -179,7 +201,8 @@ function render() {
       ${icon(symbol)}${t(label)}${['wardrobe', 'outfits'].includes(key) ? `<span class="count">${rows(person[key]).length}</span>` : ''}</button>`,
       )
       .join('')}</div></section>
-    ${tab === 'periods' ? periods(person, now) : tab === 'profile' ? profile(person) : tab === 'appearance' ? appearance(person) : collection(person)}`;
+    ${tab === 'sheet' ? '<div data-sheet></div>' : tab === 'periods' ? periods(person, now) : tab === 'profile' ? profile(person) : tab === 'appearance' ? appearance(person) : collection(person)}`;
+  if (tab === 'sheet') stopView = mountSheet(page.querySelector('[data-sheet]'), current);
   loadImages(page);
 }
 
@@ -465,7 +488,11 @@ async function save(draft, focusId) {
     characterQuery = '';
     tab = 'periods';
   }
-  if (!Object.hasOwn(data.characters, current)) current = Object.keys(data.characters)[0];
+  if (!Object.hasOwn(data.characters, current)) {
+    current = Object.keys(data.characters)[0];
+    tab = 'periods';
+    if (section === 'character') section = 'characters';
+  }
   render();
   notify(t('Changes saved'));
 }

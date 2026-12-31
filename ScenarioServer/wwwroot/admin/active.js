@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { loadImages, sceneArtwork, scenePreview } from './images.js';
 import { activeAutomation, followUpStatus } from './automation.js';
 import { showDialog } from './forms.js';
+import { sheetDialog } from './sheet.js';
 
 export function participant(item, data) {
   const name = data.characters[item.character]?.name || item.character;
@@ -109,6 +110,8 @@ function group(key, label, items, data, stamp, url) {
       <small class="chat-id" title="${esc(item.chatId)}">Chat · ${esc(item.chatId)}</small>
       <small class="follow-up-status">${esc(followUpStatus(item, data))}</small></span>
     <span class="tools">${chatLink(url, item)}
+      ${Object.hasOwn(data.characters, item.character) ? `<button type="button" class="mini" data-sheet-chat="${esc(item.id)}"
+        title="${t('Character sheet')}" aria-label="${t('Character sheet')} – ${esc(item.title)}">${icon('sheet')}</button>` : ''}
       <button class="mini" data-chat="${esc(item.id)}" title="${t('Edit scenario')}"
         aria-label="${t('Edit scenario')} – ${esc(item.title)}">${icon('edit')}</button>
     </span></div>`).join('');
@@ -133,6 +136,8 @@ export function listActive(page, data, notify) {
   let previous;
   let chats = new Map();
   list.onclick = (event) => {
+    const sheet = event.target.closest('[data-sheet-chat]');
+    if (sheet) return sheetDialog(chats.get(sheet.dataset.sheetChat));
     const button = event.target.closest('[data-chat]');
     if (button) editActive(chats.get(button.dataset.chat), data, notify, refresh);
   };

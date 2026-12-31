@@ -106,14 +106,18 @@
     },
     {
       "name": "Test periode",
+      "chance": 100,
+      "autoStart": false,
+      "autoUpdate": false,
       "prompts": [
         {
           "text": "Du går en tur i skoven.",
-          "enabled": true
+          "enabled": true,
+          "weight": 10
         }
       ],
       "outfits": [
-        "morgenuld"
+        "tilfoeldig"
       ],
       "from": "12:00",
       "to": "13:00"
@@ -277,6 +281,33 @@
         ],
         "shoes": [
           "sko"
+        ]
+      }
+    },
+    "tilfoeldig": {
+      "name": "tilføldig",
+      "categories": [],
+      "slots": {
+        "body": [
+          {
+            "categories": [
+              "*"
+            ]
+          }
+        ],
+        "legs": [
+          {
+            "categories": [
+              "*"
+            ]
+          }
+        ],
+        "shoes": [
+          {
+            "categories": [
+              "*"
+            ]
+          }
         ]
       }
     }

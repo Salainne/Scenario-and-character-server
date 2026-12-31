@@ -67,8 +67,13 @@ public static class Prompts
         (int)(BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(seed))) % count);
 
     public static IResult Status(string id, string? scenario, string? chatId, string? localTime, DateOnly? localDate,
-        Catalog catalog, DateTimeOffset now, string? liveWeather, ActiveScenarios chats)
+        Catalog catalog, DateTimeOffset now, string? liveWeather, ActiveScenarios chats) =>
+        ResolveStatus(id, scenario, chatId, localTime, localDate, catalog, now, liveWeather, chats, out _);
+
+    internal static IResult ResolveStatus(string id, string? scenario, string? chatId, string? localTime, DateOnly? localDate,
+        Catalog catalog, DateTimeOffset now, string? liveWeather, ActiveScenarios chats, out ActiveScenario? active)
     {
+        active = null;
         if (!catalog.Characters.TryGetValue(id, out var character))
             return Results.NotFound("Ukendt figur.");
 
@@ -82,7 +87,7 @@ public static class Prompts
                 return Results.BadRequest("Ugyldigt chat-id.");
             if (scenario is not null || localDate is not null || localTime is not null)
                 return Results.BadRequest("Brug chatId alene for at læse en gemt chat.");
-            var active = chats.Find(chatId);
+            active = chats.Find(chatId);
             if (active is null) return Results.NotFound("Ukendt chat.");
             if (active.Character != id) return Results.Conflict("Chatten har ingen tøjstatus for denne figur.");
             scenario = active.ScenarioId;

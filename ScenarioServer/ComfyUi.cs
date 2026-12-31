@@ -19,7 +19,9 @@ internal sealed class ComfyUi(CatalogStore catalog, IDataProtectionProvider prot
     private readonly IDataProtector _protector = protection.CreateProtector("Scenebook.ComfyUI.v1");
     private readonly Lock _gate = new();
 
-    private Settings? Read()
+    internal sealed record Queued(Guid Id);
+
+    internal Settings? Read()
     {
         lock (_gate)
         {
@@ -132,7 +134,7 @@ internal sealed class ComfyUi(CatalogStore catalog, IDataProtectionProvider prot
                 return Error("ComfyUI returnerede ikke et job-id.");
             var id = Guid.NewGuid();
             _jobs[id] = new(settings.Url, promptId, settings.OutputNode, now.AddMinutes(20));
-            return Results.Ok(new { id });
+            return Results.Ok(new Queued(id));
         }, token);
     }
 
@@ -161,6 +163,14 @@ internal sealed class ComfyUi(CatalogStore catalog, IDataProtectionProvider prot
         return preview;
     }
 
+    internal static string? ImageType(ReadOnlySpan<byte> bytes)
+    {
+        if (ImageStore.IsPng(bytes, fullSize: true)) return "image/png";
+        if (bytes.StartsWith(new byte[] { 0xff, 0xd8, 0xff })) return "image/jpeg";
+        if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..].StartsWith("WEBP"u8)) return "image/webp";
+        return null;
+    }
+
     // Poll in short HTTP requests so reverse proxies need not hold a connection during generation.
     internal async Task<IResult> Result(Guid id, CancellationToken token)
     {
@@ -185,10 +195,7 @@ internal sealed class ComfyUi(CatalogStore catalog, IDataProtectionProvider prot
                 return Error("Ugyldig billedsti fra ComfyUI.");
             var query = $"view?filename={Uri.EscapeDataString(filename)}&subfolder={Uri.EscapeDataString(folder)}&type={type}";
             var bytes = await http.GetByteArrayAsync(query, token);
-            if (ImageStore.IsPng(bytes, fullSize: true)) return Results.Bytes(bytes, "image/png");
-            if (bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xd8, 0xff })) return Results.Bytes(bytes, "image/jpeg");
-            if (bytes.Length >= 12 && bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) &&
-                bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8)) return Results.Bytes(bytes, "image/webp");
+            if (ImageType(bytes) is { } contentType) return Results.Bytes(bytes, contentType);
             return Error("ComfyUI returnerede ikke et understøttet billede.");
         }, token);
         if (result is not IStatusCodeHttpResult { StatusCode: 204 }) _jobs.TryRemove(id, out _);

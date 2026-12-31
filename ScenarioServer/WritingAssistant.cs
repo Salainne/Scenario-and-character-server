@@ -8,7 +8,8 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
 {
     internal sealed record Draft(string? Model, string? Kind, string? Instructions = null,
         string? Description = null, string? Context = null, int Count = 5, string Length = "medium",
-        string Language = "auto", bool AppendBackstory = false, string? Slot = null);
+        string Language = "auto", bool AppendBackstory = false, string? Slot = null,
+        string? GarmentCategories = null);
 
     private sealed record GarmentSuggestion(string Name, string Description);
 
@@ -43,13 +44,15 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
             draft.Kind is not ("activities" or "garments" or "scenario" or "character" or "appearance" or "artwork") || draft.Count is < 1 or > 10 ||
             (draft.AppendBackstory && (draft.Kind != "character" || string.IsNullOrWhiteSpace(draft.Description))) ||
             draft.Length is not ("short" or "medium" or "long") || draft.Language is not ("auto" or "da" or "en") ||
-            draft.Context?.Length > 1000 || draft.Instructions?.Length > 4000 || draft.Description?.Length > (draft.Kind == "artwork" ? 64000 : 20000) ||
+            draft.Context?.Length > 1000 || draft.GarmentCategories?.Length > 1000 || draft.Instructions?.Length > 4000 ||
+            draft.Description?.Length > (draft.Kind == "artwork" ? 64000 : 20000) ||
             (!garments && string.IsNullOrWhiteSpace(draft.Instructions) && (activities || string.IsNullOrWhiteSpace(draft.Description))))
             return Results.BadRequest("Kontrollér model, tekst, antal, længde og sprog.");
 
         var settings = connection.Read();
         if (settings is null) return Results.BadRequest("Tilslut Open WebUI under Indstillinger.");
 
+        if (guide != null) guide = RequestedGuide(draft, guide);
         var system = SystemPrompt(draft, activities, guide);
         var task = guide != null ? GarmentTask(draft, guide) :
             $"Context\n{draft.Context?.Trim()}\n\n" +
@@ -79,7 +82,9 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
                     return Results.Ok(new { garments = suggestions });
 
                 if (attempt > 0)
-                    return Failure("Modellen foreslog tøj til andre pladser to gange. Prøv at angive en bestemt tøjtype.");
+                    return Failure(guide.Parent != null
+                        ? "Modellen ramte ikke den ønskede tøjtype efter to forsøg. Prøv igen eller vælg en anden model."
+                        : "Modellen foreslog tøj til andre pladser to gange. Prøv at angive en bestemt tøjtype.");
                 task += $"\nYour last list mixed clothing types. Replace it with {draft.Count} variations of {guide.Type} only. " +
                     "Check each name and description before returning the list.";
             }
@@ -103,58 +108,95 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
     }
 
     // The examples also catch familiar mismatches in replies. They are not an allow-list.
-    private sealed record GarmentGuide(string Type, string[] English, string[] Danish);
+    private sealed record GarmentGuide(string Type, string[] English, string[] Danish, GarmentGuide? Parent = null);
 
     private static readonly Dictionary<string, GarmentGuide> GarmentGuides = new()
     {
         ["head"] = new("headwear", ["hat", "cap", "beanie", "helmet", "headband", "bonnet"],
             ["hue", "hat", "kasket", "hjelm", "pandebånd", "diadem"]),
-        ["body"] = new("upper-body clothing", ["shirt", "sweater", "jacket", "coat", "apron", "vest", "blouse"],
-            ["skjorte", "trøje", "jakke", "frakke", "forklæde", "vest", "bluse"]),
+        ["body"] = new("upper-body clothing or dresses",
+            ["shirt", "dress", "sweater", "jacket", "coat", "apron", "vest", "blouse", "shirts", "sweaters", "jackets", "coats", "blouses"],
+            ["skjorte", "kjole", "trøje", "jakke", "frakke", "forklæde", "vest", "bluse", "skjorter", "trøjer", "jakker", "frakker", "bluser"]),
         ["hands"] = new("gloves or mittens", ["gloves", "mittens", "gauntlets"], ["handsker", "vanter", "luffer"]),
         ["ring"] = new("finger rings", ["ring", "signet ring", "gold ring", "silver ring"], ["fingerring", "seglring", "sølvring", "guldring"]),
         ["underwear"] = new("underwear", ["briefs", "boxers", "bra", "panties", "undershirt"],
             ["underbukser", "trusser", "undertrøje", "bh"]),
-        ["legs"] = new("legwear (trousers unless another type of legwear is requested)",
-            ["trousers", "pants", "jeans", "chinos", "leggings", "shorts", "skirt"],
-            ["bukser", "jeans", "benklæder", "chinos", "shorts", "nederdel"]),
+        ["legs"] = new("legwear such as trousers, skirts or shorts",
+            ["trousers", "skirt", "jeans", "shorts", "pants", "chinos", "leggings"],
+            ["bukser", "nederdel", "jeans", "shorts", "benklæder", "chinos"]),
         ["shoes"] = new("footwear", ["boots", "shoes", "sneakers", "sandals", "slippers"],
             ["støvler", "sko", "sandaler", "støvletter", "hjemmesko"])
     };
 
+    // Specific types share a storage slot but can also be requested on their own.
+    private static readonly GarmentGuide[] AllGarments =
+    [
+        new("dresses", ["dress", "sundress", "gown", "shirtdress", "dresses", "sundresses", "gowns", "shirtdresses"],
+            ["kjole", "sommerkjole", "festkjole", "aftenkjole", "kjoler", "kjolen", "kjolerne"], GarmentGuides["body"]),
+        new("skirts", ["skirt", "miniskirt", "maxiskirt", "midiskirt", "skirts", "miniskirts", "maxiskirts", "midiskirts"],
+            ["nederdel", "sommernederdel", "mininederdel", "uldnederdel", "nederdele", "nederdelen", "nederdelene"], GarmentGuides["legs"]),
+        .. GarmentGuides.Values
+    ];
+
     // Danish compounds end in the garment noun. Try longer suffixes first so e.g.
     // "underbukser" match underwear before the shorter "bukser" can match legwear.
-    private static readonly (string Noun, GarmentGuide Guide)[] DanishNouns = GarmentGuides.Values
+    private static readonly (string Noun, GarmentGuide Guide)[] DanishNouns = AllGarments
         .SelectMany(guide => guide.Danish.Select(noun => (Noun: noun, Guide: guide)))
         .OrderByDescending(entry => entry.Noun.Length).ToArray();
 
-    private static GarmentGuide? RecognizeGarment(string text)
+    private static IEnumerable<GarmentGuide> RecognizeGarments(string text, bool request = false)
     {
-        foreach (Match match in Regex.Matches(text.ToLowerInvariant(), @"[\p{L}]+"))
+        // A dress shirt is a shirt, whereas a shirt dress is a dress.
+        var lower = Regex.Replace(text.ToLowerInvariant(), @"\bdress[ -]+(?=shirts?\b|pants\b|shoes\b|trousers\b)", "");
+        lower = Regex.Replace(lower, @"\b(?:shirt|sweater|wrap|slip)[ -]+dress(?:es)?\b", "dress");
+        // "Kom med fem kjoler" starts a request. In "kjole med en plisseret nederdel"
+        // the words after "med" describe details of the garment.
+        var stopAtDetails = !request;
+        foreach (Match match in Regex.Matches(lower, @"\p{L}+"))
         {
             var word = match.Value;
-            if (word is "med" or "with") break;
-            foreach (var (noun, guide) in DanishNouns)
-                if (word.EndsWith(noun, StringComparison.Ordinal)) return guide;
-            foreach (var guide in GarmentGuides.Values)
-                if (guide.English.Contains(word)) return guide;
+            if (stopAtDetails && word is "med" or "with") yield break;
+            var known = DanishNouns.FirstOrDefault(entry => word.EndsWith(entry.Noun, StringComparison.Ordinal)).Guide
+                ?? AllGarments.FirstOrDefault(guide => guide.English.Contains(word));
+            if (known is null) continue;
+            stopAtDetails = true;
+            yield return known;
         }
-        return null;
+    }
+
+    private static GarmentGuide RequestedGuide(Draft draft, GarmentGuide slot)
+    {
+        // Only a clear request narrows the slot. Never infer a garment from a character's name or title.
+        var text = draft.Instructions ?? "";
+        // "Kjoler uden ærmer" still requests dresses. "Ingen kjoler" does not.
+        var positive = Regex.Replace(text, @"\b(?:ikke|ingen|uden|undgå|no|not|without|avoid)\b.*?(?=\b(?:men|but)\b|[,.]|$)",
+            "", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        var types = RecognizeGarments(positive, request: true).Distinct().Take(2).ToArray();
+        if (types.Length == 0 && text == positive && draft.GarmentCategories != null)
+            types = RecognizeGarments(draft.GarmentCategories).Distinct().Take(2).ToArray();
+        return types.Length == 1 && types[0].Parent == slot ? types[0] : slot;
     }
 
     private static bool WrongSlot(GarmentSuggestion item, GarmentGuide expected)
     {
-        var detected = RecognizeGarment(item.Name) ?? RecognizeGarment(item.Description);
-        return detected != null && detected != expected;
+        var name = RecognizeGarments(item.Name).FirstOrDefault();
+        var description = RecognizeGarments(item.Description).FirstOrDefault();
+        if (expected.Parent != null)
+            return (name != null && name != expected) || (description ?? name) != expected;
+        var detected = name ?? description;
+        return detected != null && (detected.Parent ?? detected) != expected;
     }
 
     private static string GarmentTask(Draft draft, GarmentGuide guide)
     {
         var examples = draft.Language == "da" ? guide.Danish : guide.English;
-        var style = string.IsNullOrWhiteSpace(draft.Instructions) ? "" : $"Style preferences\n{draft.Instructions.Trim()}\n\n";
+        var style = string.IsNullOrWhiteSpace(draft.Instructions) ? "" :
+            $"Requested garment and details (required)\n{draft.Instructions.Trim()}\n\n";
         return $"Context\n{draft.Context?.Trim()}\n\n{style}" +
             $"Generate exactly {draft.Count} alternatives for the same slot \"{draft.Slot}\". " +
-            $"Every single suggestion must be {guide.Type}. Examples: {string.Join(", ", examples.Take(4))}. " +
+            $"Every single suggestion must be {guide.Type}. " +
+            (style.Length == 0 ? $"Examples: {string.Join(", ", examples.Take(4))}. " :
+                "Keep the requested garment type in every name and description. Vary only the design. ") +
             "The character will choose just one. Return only JSON with a garments array of name and description pairs.";
     }
 
@@ -180,7 +222,8 @@ internal sealed class WritingAssistant(OpenWebUiConnection connection)
         {
             return $$"""
                 Design exactly {{draft.Count}} alternatives for ONE slot: "{{draft.Slot}}". All must be {{guide.Type}}. {{language}}
-                Each alternative must fit the same body part and all selected categories. Include the item type in each name.
+                Follow any specific garment type requested within this slot. Include the item type in each name and description.
+                Each alternative must suit all selected categories.
                 Vary cut, material, colour and details. Each item is one garment or a matching pair, never a full outfit.
                 Give each a unique, short display name and a descriptive noun phrase for a list of worn items.
                 Use natural articles and plurals. Omit the wearer, verbs, trailing punctuation and numbering.

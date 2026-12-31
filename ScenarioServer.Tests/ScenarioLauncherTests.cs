@@ -372,6 +372,93 @@ public sealed class ScenarioLauncherTests
     }
 
     [Theory]
+    [InlineData("body", "Kjole", null, "dresses", "Striktrøje", "Sommerkjole")]
+    [InlineData("body", "Lange festkjoler uden ærmer", null, "dresses", "Uldtrøje", "Aftenkjole")]
+    [InlineData("body", "Kom med en kjole med plisseret nederdel", null, "dresses", "Skjorte", "Silkekjole")]
+    [InlineData("body", "Summer dresses", null, "dresses", "Shirt", "Linen dress")]
+    [InlineData("legs", "nederdel", null, "skirts", "Bukser", "Uldnederdel")]
+    [InlineData("legs", "Lange nederdele i uld", null, "skirts", "Jeans", "Plisseret nederdel")]
+    [InlineData("legs", "Long skirts", null, "skirts", "Pants", "Blue skirt")]
+    [InlineData("body", null, "Kjoler, Outdoor", "dresses", "Frakke", "Skjortekjole")]
+    [InlineData("legs", "Mørkeblå", "Indoor, Nederdele", "skirts", "Chinos", "Nederdel")]
+    public async Task RequestedGarmentTypeOverridesGeneralSlotAndRetriesWrongType(
+        string slot, string? instructions, string? garmentCategories, string type, string wrong, string correct)
+    {
+        using var server = new TestServer { InitialJson = Story };
+        var calls = 0;
+        using var client = Client(server, async request =>
+        {
+            var body = (await request.Content!.ReadFromJsonAsync<JsonObject>())!;
+            foreach (var message in body["messages"]!.AsArray())
+            {
+                var text = message!["content"]!.GetValue<string>();
+                Assert.Contains(type, text);
+                Assert.DoesNotContain("trousers", text);
+                Assert.DoesNotContain("sweater", text);
+            }
+            if (instructions != null)
+                Assert.Contains(instructions, body["messages"]![1]!["content"]!.GetValue<string>());
+
+            var name = ++calls == 1 ? wrong : correct;
+            return Reply(new JsonArray(new JsonObject { ["name"] = name, ["description"] = name }).ToJsonString());
+        });
+        await Connect(client);
+        using var response = await client.PostAsJsonAsync(Api + "/write",
+            new { model = "writer", kind = "garments", slot, instructions, garmentCategories, count = 1 });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(2, calls);
+        var items = (await response.Content.ReadFromJsonAsync<JsonObject>())!["garments"]!.AsArray();
+        Assert.Equal(correct, items[0]!["name"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("body", "kjoler", "Nordlys", "en kjole med broderet nederdel")]
+    [InlineData("legs", "nederdele", "Havblik", "en blå nederdel")]
+    [InlineData("body", "Kjole", "Sweater dress", "a wool sweater dress")]
+    [InlineData("body", "dress shirt", "White dress shirt", "a white dress shirt")]
+    [InlineData("body", "ingen kjoler", "Uldtrøje", "en varm trøje")]
+    [InlineData("body", "kjoler og striktrøjer", "Uldtrøje", "en varm trøje")]
+    [InlineData("head", null, "Turban med ring", "en turban med en sølvring")]
+    [InlineData("legs", "Bukser og nederdele", "Jeans", "blå jeans")]
+    [InlineData("body", null, "Kjole", "en kjole")]
+    [InlineData("legs", null, "Skirt", "a pencil skirt")]
+    public async Task GarmentReviewAcceptsRequestedTypesAndKeepsGeneralRequestsOpen(
+        string slot, string? instructions, string name, string description)
+    {
+        using var server = new TestServer { InitialJson = Story };
+        var calls = 0;
+        using var client = Client(server, _ =>
+        {
+            calls++;
+            return Task.FromResult(Reply(new JsonArray(new JsonObject
+                { ["name"] = name, ["description"] = description }).ToJsonString()));
+        });
+        await Connect(client);
+        using var response = await client.PostAsJsonAsync(Api + "/write",
+            new { model = "writer", kind = "garments", slot, instructions, count = 1 });
+        response.EnsureSuccessStatusCode();
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task SkirtRequestRejectsTrousersEvenIfTheNameLooksCorrect()
+    {
+        using var server = new TestServer { InitialJson = Story };
+        var calls = 0;
+        using var client = Client(server, _ =>
+        {
+            calls++;
+            return Task.FromResult(Reply("""[{"name":"Nederdel","description":"et par brune bukser"}]"""));
+        });
+        await Connect(client);
+        using var response = await client.PostAsJsonAsync(Api + "/write",
+            new { model = "writer", kind = "garments", slot = "legs", instructions = "Nederdel", count = 1 });
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Equal(2, calls);
+        Assert.Contains("ønskede tøjtype", (await response.Content.ReadFromJsonAsync<JsonObject>())!["detail"]!.GetValue<string>());
+    }
+
+    [Theory]
     [InlineData("feet", 5)]
     [InlineData("ring", 5)]
     [InlineData(null, 5)]

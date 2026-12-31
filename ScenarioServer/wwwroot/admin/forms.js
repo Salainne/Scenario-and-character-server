@@ -207,10 +207,11 @@ function setupGarmentWriter(form, data, current, save) {
     const fields = new FormData(form);
     const slot = fields.get('slot');
     const categories = fields.getAll('categories');
-    const context = [character.name || current, character.title, slots[slot], categories.length && categoryLabel(data, categories)]
+    const garmentCategories = categories.length ? categoryLabel(data, categories) : undefined;
+    const context = [character.name || current, character.title, slots[slot], garmentCategories]
       .filter(Boolean).join(' · ');
     openWriter({
-      kind: 'garments', context, slot,
+      kind: 'garments', context, slot, garmentCategories,
       directions: [fields.get('name').trim(), fields.get('description').trim()].filter(Boolean).join('\n'),
       apply: async (items) => {
         const draft = structuredClone(data);

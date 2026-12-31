@@ -31,11 +31,13 @@ export function setupTextWriter(form, getContext) {
   });
 }
 
-function preferences(kind, context, original, directions) {
+function preferences(kind, context, original, directions, slot) {
   const activities = kind === 'activities';
   const garments = kind === 'garments';
   const hint = {
-    garments: t('For example, hard-wearing work clothes in dark colours.'),
+    garments: slot === 'body' ? t('For example, summer dresses in light linen.') :
+      slot === 'legs' ? t('For example, long wool skirts.') :
+        t('For example, hard-wearing work clothes in dark colours.'),
     activities: t('For example, everyday tasks for a lighthouse keeper on a windy morning.'),
     scenario: t('For example, polish the text and bring out the magic of the book on the old wooden table.'),
     character: t('For example, explain how a shipwreck in her youth shaped her fear of fog.'),
@@ -52,7 +54,7 @@ function preferences(kind, context, original, directions) {
       ${activities || garments ? `<label>${t('Count')}<input type="number" name="count" value="5" min="1" max="10" required></label>` : ''}
     </div>
     <p class="hint" data-model-note hidden></p>
-    <label>${garments ? t('Style or details (optional)') : activities ? t('What could the character do?') : t('Writing instructions')}
+    <label>${garments ? t('Garment type and details (optional)') : activities ? t('What could the character do?') : t('Writing instructions')}
       <textarea name="instructions" maxlength="4000" rows="3" placeholder="${esc(hint)}" ${original || garments ? '' : 'required'}>${esc(directions)}</textarea></label>
     ${original && kind !== 'character' ? `<p class="hint">${t('Leave blank to expand the original. Add instructions to guide a rewrite.')}</p>` : ''}
     <div${garments ? '' : ' class="split"'}>
@@ -82,7 +84,7 @@ function garmentDraft(item, i) {
   </div>`;
 }
 
-export function openWriter({ kind, context, description, slot, directions = '', apply }) {
+export function openWriter({ kind, context, description, slot, garmentCategories, directions = '', apply }) {
   const garments = kind === 'garments';
   const multiple = kind === 'activities' || garments;
   const character = kind === 'character';
@@ -95,7 +97,7 @@ export function openWriter({ kind, context, description, slot, directions = '', 
   }[kind];
   const original = description ? `<details><summary>${character ? t('Original system prompt') : t('Original description')}</summary>
     <p class="prose">${esc(description)}</p></details>` : '';
-  const controls = preferences(kind, context, original, directions);
+  const controls = preferences(kind, context, original, directions, slot);
   const fields = `${controls}<p role="status">${t('Loading models…')}</p>
     <div class="writer-review" hidden>
       <div class="writer-actions"><h3>${multiple ? t('Review suggestions') : t('Review draft')}</h3>
@@ -223,7 +225,7 @@ export function openWriter({ kind, context, description, slot, directions = '', 
     const payload = {
       kind, model: model.value.trim(), context, description, appendBackstory: appendBackstory?.checked,
       instructions: instructions.value.trim(), count: multiple ? count.valueAsNumber : 1,
-      slot, length: size?.value, language: language.value,
+      slot, garmentCategories, length: size?.value, language: language.value,
     };
     try {
       const { data } = await api('open-webui/write', payload, null, 'POST', controller.signal);

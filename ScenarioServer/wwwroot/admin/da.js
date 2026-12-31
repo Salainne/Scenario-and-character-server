@@ -1,5 +1,17 @@
 // Only interface text belongs here. Character and scenario content is supplied by the catalog.
 export default {
+  'Character sheet': 'Figurark',
+  'Empty slot': 'Tom plads',
+  'Open in a new window': 'Åbn i nyt vindue',
+  'Generate new image': 'Dan nyt billede',
+  'Full-length portrait of {name}': 'Helportræt af {name}',
+  Unspecified: 'Ikke angivet',
+  'Queued for drawing…': 'Venter i billedkøen…',
+  'Connect Open WebUI and ComfyUI in Settings to generate images.': 'Tilslut Open WebUI og ComfyUI under Indstillinger for at danne billeder.',
+  'Link a model to this character or set a prompt model in ComfyUI settings.':
+    'Knyt en model til figuren, eller vælg en promptmodel under ComfyUI i Indstillinger.',
+  'Choose a model to draw the character.': 'Vælg en model for at tegne figuren.',
+  'Allow popups for Scenebook and try again.': 'Tillad pop op-vinduer for Scenebogen, og prøv igen.',
   Calendar: 'Kalender',
   'Special days': 'Mærkedage',
   'Optional background': 'Valgfri baggrund',
@@ -181,7 +193,9 @@ export default {
   'Follow-ups allowed': 'Opfølgning tilladt',
   'Create with AI': 'Opret med AI',
   'Create garments with AI': 'Opret tøj med AI',
-  'Style or details (optional)': 'Stil eller detaljer (valgfrit)',
+  'Garment type and details (optional)': 'Tøjtype og detaljer (valgfrit)',
+  'For example, summer dresses in light linen.': 'Fx sommerkjoler i let hør.',
+  'For example, long wool skirts.': 'Fx lange nederdele i uld.',
   'For example, hard-wearing work clothes in dark colours.': 'Fx slidstærkt arbejdstøj i mørke farver.',
   'Save selected ({count})': 'Gem valgte ({count})',
   '“{name}” is already used in this slot. Rename it or uncheck it.':

@@ -166,6 +166,187 @@ public sealed class ComfyUiTests
         Assert.DoesNotContain(prompt, await client.GetStringAsync("/api/admin/debug"));
     }
 
+    private const string Sheets = "/api/admin/character-sheet";
+    private const string Wardrobe = """
+        {
+          "timeZone":"UTC","scenarios":{},
+          "models":{"writer":{"character":"a","useModelTools":true,"enableWebSearch":true},"plain":{"character":"a"}},
+          "characters":{"a":{
+            "name":"Agnes","systemPrompt":"Fyrmester","appearance":"Blå øjne","periods":[],
+            "default":{"prompt":"Aktivitet","outfits":["work"],"hairstyle":"braid"},
+            "hairstyles":{"braid":{"name":"Fletning","description":"lang rød fletning"}},
+            "wardrobe":{
+              "shirt":{"slot":"body","name":"Skjorte"},
+              "coat":{"slot":"body","name":"Frakke","description":"gul frakke"},
+              "jeans":{"slot":"legs","name":"Jeans","description":"blå jeans"},
+              "sneakers":{"slot":"shoes","name":"Sportssko","description":"hvide med sort sål"}
+            },
+            "outfits":{"work":{"name":"Vagt","slots":{"body":["shirt","coat"],"legs":["jeans"],"shoes":["sneakers"]}}}
+          }}
+        }
+        """;
+
+    private static async Task<JsonObject> Sheet(HttpClient client, string suffix = "") =>
+        (await client.GetFromJsonAsync<JsonObject>(Sheets + "?character=a" + suffix))!;
+
+    private static async Task<string> Queue(HttpClient client, string look, bool force = false)
+    {
+        using var result = await client.PostAsJsonAsync(Sheets + "/render", new { character = "a", look, model = "writer", force });
+        result.EnsureSuccessStatusCode();
+        return Sheets + "/jobs/" + (await result.Content.ReadFromJsonAsync<JsonObject>())!["id"];
+    }
+
+    private static async Task<HttpStatusCode> Finish(HttpClient client, string url)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            using var result = await client.GetAsync(url, timeout.Token);
+            if (!result.IsSuccessStatusCode || (await result.Content.ReadFromJsonAsync<JsonObject>())!["stage"]!.ToString() == "ready")
+                return result.StatusCode;
+            await Task.Delay(20, timeout.Token);
+        }
+    }
+
+    [Fact]
+    public async Task SheetUsesModelToolsAndLayersSharesJobsAndKeepsImageOnFailedRedraw()
+    {
+        using var server = new TestServer { InitialJson = Wardrobe };
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        JsonObject? draft = null;
+        int renders = 0;
+        using var client = Client(server, async request =>
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/webui/api/models":
+                    return Ok(new { data = new[] { new { id = "writer", info = new { meta = new
+                    {
+                        toolIds = new[] { "costume" }, skillIds = new[] { "sketch" },
+                        defaultFilterIds = new[] { "style" }, defaultFeatureIds = new[] { "image_generation" }
+                    } } } } });
+                case "/webui/api/chat/completions":
+                    draft = await request.Content!.ReadFromJsonAsync<JsonObject>();
+                    await release.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    return Ok(new { choices = new[] { new { message = new { content = "Lighthouse keeper wearing yellow" } } } });
+                case "/art/prompt":
+                    if (Interlocked.Increment(ref renders) == 2) return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                    Assert.Null(request.Headers.Authorization);
+                    Assert.Contains("Lighthouse keeper wearing yellow", await request.Content!.ReadAsStringAsync());
+                    return Ok(new { prompt_id = "job" });
+                case "/art/history/job":
+                    return Ok(new { job = JsonNode.Parse("""{"outputs":{"9":{"images":[{"filename":"art.png"}]}}}""") });
+                case "/art/view": return new HttpResponseMessage { Content = new ByteArrayContent(Png) };
+                default: throw new Exception("Unexpected external request");
+            }
+        });
+        (await client.PutAsJsonAsync("/api/admin/open-webui", new { url = "https://example.invalid/webui", apiKey = "secret" })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(Api, Settings)).EnsureSuccessStatusCode();
+        var sheet = await Sheet(client);
+        Assert.False(sheet["cached"]!.GetValue<bool>());
+        Assert.Null(sheet["preferredModel"]);
+        Assert.Equal(2, sheet["models"]!.AsArray().Count);
+        var look = sheet["look"]!.ToString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Sheets + "/render",
+            new { character = "a", look, model = "unknown" })).StatusCode);
+        var job = await Queue(client, look);
+        Assert.Equal(job, await Queue(client, look));
+        release.SetResult();
+        Assert.Equal(HttpStatusCode.OK, await Finish(client, job));
+        Assert.NotNull(draft);
+        Assert.False(draft.ContainsKey("chat_id") || draft.ContainsKey("parent_id"));
+        Assert.Equal("1", draft["variables"]!["{{SCENEBOOK_WRITING}}"]!.ToString());
+        Assert.Equal("legacy", draft["params"]!["function_calling"]!.ToString());
+        Assert.False(draft["stream"]!.GetValue<bool>());
+        Assert.Equal("costume", draft["tool_ids"]![0]!.ToString());
+        Assert.Equal("sketch", draft["skill_ids"]![0]!.ToString());
+        Assert.Equal("style", draft["filter_ids"]![0]!.ToString());
+        Assert.True(draft["features"]!["web_search"]!.GetValue<bool>());
+        Assert.Null(draft["features"]!["image_generation"]);
+        Assert.Contains("Exactly 4 items are worn", draft["messages"]![0]!["content"]!.ToString());
+        var source = draft["messages"]![1]!["content"]!.ToString();
+        Assert.StartsWith("Current clothes: Skjorte, gul frakke, blå jeans, Sportssko (hvide med sort sål)\n", source);
+        Assert.Contains("Current hair: lang rød fletning", source);
+        Assert.Contains("Blå øjne", source);
+        Assert.EndsWith("Fyrmester", source);
+        Assert.DoesNotContain("clothingInnerToOuter", source);
+        var image = Sheets + "/images/" + look;
+        Assert.Equal(Png, await client.GetByteArrayAsync(image));
+        Assert.True((await Sheet(client))["cached"]!.GetValue<bool>());
+        using var cached = await client.PostAsJsonAsync(Sheets + "/render", new { character = "a", look });
+        Assert.True((await cached.Content.ReadFromJsonAsync<JsonObject>())!["cached"]!.GetValue<bool>());
+        Assert.Equal(1, renders);
+        Assert.Equal(HttpStatusCode.BadGateway, await Finish(client, await Queue(client, look, force: true)));
+        Assert.Equal(Png, await client.GetByteArrayAsync(image));
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>("/api/admin/active"))!);
+        client.DefaultRequestHeaders.Remove("X-Admin-Key");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(image)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Sheets + "?character=a")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false, "none", "wears no clothing or accessories")]
+    [InlineData(true, "Søstøvler (sorte, med gummisål)", "Exactly one item is worn")]
+    public void SheetWardrobeIsExhaustiveEvenWhenTheBackstorySuggestsMore(bool boots, string expected, string rule)
+    {
+        var slots = new ClothingSlots { Shoes = boots ? [new("boots", "Søstøvler", "sorte, med gummisål")] : [] };
+        var state = new CharacterStatus("a", "Agnes", null, null, null, null, null, null, slots);
+        var request = CharacterSheets.DrawingRequest("writer", state, "Du er fyrmester og går normalt i uldtrøje og bukser.");
+        var messages = request["messages"]!;
+        var instructions = messages[0]!["content"]!.ToString();
+        Assert.DoesNotContain("clothed figure", instructions);
+        Assert.Contains("Never fill gaps", instructions);
+        Assert.Contains(rule, instructions);
+        if (boots) Assert.Contains("wearing only", instructions);
+        Assert.StartsWith($"Current clothes: {expected}\nCharacter: Agnes\n", messages[1]!["content"]!.ToString());
+    }
+
+    [Fact]
+    public void SheetReferenceSkipsMissingDetailsAndPreservesRepeatedLayers()
+    {
+        var state = new CharacterStatus("a", "Agnes", null, null, null, null, null, null, new ClothingSlots());
+        Assert.Equal("Current clothes: none\nCharacter: Agnes\nCharacter background:\nFyrmester",
+            CharacterSheets.DrawingReference(state, "Fyrmester"));
+
+        var shirt = new WornItem("tee", "T-shirt", null);
+        var slots = new ClothingSlots { Body = [shirt, shirt], Shoes = [new("boots", "Støvler", "sorte\nlæderstøvler")] };
+        Assert.StartsWith("Current clothes: T-shirt, T-shirt, sorte læderstøvler\n",
+            CharacterSheets.DrawingReference(state with { Slots = slots }, "Fyrmester"));
+    }
+
+    [Fact]
+    public async Task ChatSheetUsesWornLayersAndChatModelWithoutTouchingActivity()
+    {
+        using var server = new TestServer { InitialJson = Wardrobe };
+        using var client = Client(server);
+        client.DefaultRequestHeaders.Add("X-Api-Key", "test-key");
+        var today = await Sheet(client);
+        Assert.False(today["connected"]!.GetValue<bool>());
+        Assert.Equal(8, today["status"]!["slots"]!.AsObject().Count);
+        (await client.PostAsJsonAsync("/api/prompt", new { chatId = "test", model = "plain" })).EnsureSuccessStatusCode();
+        var active = (await client.GetFromJsonAsync<JsonArray>("/api/admin/active"))![0]!;
+        using var edit = await client.PostAsJsonAsync("/api/admin/active/" + active["id"], new
+        {
+            revision = active["revision"], title = "På kajen", prompt = "Ny scene", notes = "",
+            slots = new { body = new[] { "shirt" } }
+        });
+        edit.EnsureSuccessStatusCode();
+        var before = await client.GetStringAsync("/api/admin/active");
+        var saved = await Sheet(client, "&chatId=test");
+        Assert.Equal("plain", saved["preferredModel"]!.ToString());
+        Assert.Equal("På kajen", saved["chatTitle"]!.ToString());
+        Assert.Single(saved["status"]!["slots"]!["body"]!.AsArray());
+        Assert.NotEqual(today["look"]!.ToString(), saved["look"]!.ToString());
+        Assert.Equal(today["look"]!.ToString(), (await Sheet(client))["look"]!.ToString());
+        Assert.Equal(before, await client.GetStringAsync("/api/admin/active"));
+        using var stale = await client.PostAsJsonAsync(Sheets + "/render", new
+        {
+            character = "a", chatId = "test", look = today["look"], model = "plain"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Sheets + "?character=a&chatId=missing")).StatusCode);
+    }
+
     [Theory]
     [InlineData("""{"status":{"status_str":"error","details":"private"}}""")]
     [InlineData("""{"outputs":{"8":{"images":[{"filename":"private.png"}]}}}""")]

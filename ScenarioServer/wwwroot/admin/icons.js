@@ -1,4 +1,5 @@
 const paths = {
+  sheet: '<path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4"/><circle cx="12" cy="9" r="3"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0"/>',
   monitor: '<rect x="2.5" y="3.5" width="19" height="13.5" rx="2"/><path d="M12 17v4M8 21h8"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2m4 0h2m-8 3h2"/>',
   left: '<path d="m15 6-6 6 6 6"/>',
