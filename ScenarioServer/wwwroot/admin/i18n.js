@@ -46,6 +46,11 @@ try {
 
 // The public API and the shared request log retain their original diagnostic strings.
 const errors = {
+  'Ukendt tøjliste.': 'Unknown clothing collection.',
+  'Vælg en del eller hele listen.': 'Choose an item or the whole list.',
+  'Tøjdelen eller sættet findes ikke.': 'The garment or outfit does not exist.',
+  'Ingen dele matcher sættet.': 'No matching garments for this outfit.',
+  'Billedkøen er fuld. Prøv igen senere.': 'The image queue is full. Try again later.',
   'Ukendt figur.': 'Unknown character.',
   'Ukendt chat.': 'Unknown chat.',
   'Chatten har ingen tøjstatus for denne figur.': 'This chat has no clothing data for this character.',
@@ -53,8 +58,8 @@ const errors = {
   'Tilslut Open WebUI og ComfyUI under Indstillinger.': 'Connect Open WebUI and ComfyUI in Settings.',
   'Vælg en model til figurarket.': 'Choose a model for the character sheet.',
   'Kunne ikke hente modellens værktøjer i Open WebUI.': 'Could not load the model’s tools from Open WebUI.',
-  'Kunne ikke danne figurens billede. Kontrollér forbindelser og workflow.':
-    'Could not draw the character. Check the connections and workflow.',
+  'Kunne ikke danne billedet. Kontrollér forbindelser og workflow.':
+    'Could not create the image. Check the connections and workflow.',
   'Vælg mellem 1 minut og 365 dage for hver scenariefrist.': 'Choose between 1 minute and 365 days for each time limit.',
   'En valgt mærkedag findes ikke, er gentaget eller er stadig i brug.':
     'A special day is missing, selected twice or still in use. Remove its selection or disable it instead.',

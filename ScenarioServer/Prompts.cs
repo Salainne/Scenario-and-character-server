@@ -63,7 +63,7 @@ public static class Prompts
         throw new ArgumentOutOfRangeException(nameof(draw));
     }
 
-    private static int StableDraw(int count, object seed) =>
+    internal static int StableDraw(int count, object seed) =>
         (int)(BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(seed))) % count);
 
     public static IResult Status(string id, string? scenario, string? chatId, string? localTime, DateOnly? localDate,

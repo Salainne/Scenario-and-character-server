@@ -63,6 +63,16 @@ Open WebUI får først en enkel liste over figurens tøj, med lag fra inderst ti
 
 ComfyUI bruger det gemte workflow i original opløsning. Billedet og en beskrivelse af de valgte lag gemmes i `Data/catalog.json.state/character-sheets` ved standardplaceringen. Samme figur med samme systemprompt, udseende, frisure og tøj kan genbruge billedet på tværs af chats og genstarter. Åbn eller opdatér arket efter et tøjskift. **Dan nyt billede** erstatter billedet for det aktuelle udseende, når det nye er klar. Et skift af model eller workflow kræver også denne knap, hvis du vil erstatte et eksisterende billede. Et påbegyndt job kan afsluttes, mens arket er lukket.
 
+### Produktbilleder til garderoben
+
+I **Garderobe** og **Tøjsæt** kan du vælge **Tegn med AI** på en enkelt del eller et enkelt sæt via stjerneknappen under blyanten. **Tegn alle** gælder hele den valgte fane, også ved søgning. Standardvalget er kun manglende billeder. Sæt flueben i **Tegn også eksisterende billeder om** for at erstatte dem. En mislykket gentegning bevarer det gamle billede. Du kan vælge en model, hvis flere er tilknyttet figuren.
+
+Open WebUI skriver en engelsk produktprompt ud fra tøjets navn, plads og beskrivelse. Den bruger figurarkets værktøjsindstillinger. Figurens baggrund og chathistorik udelades. ComfyUI bruger det gemte workflow. Ved tilfældige lag vises et fast eksempel fra de matchende dele. Sæt helt uden match springes over.
+
+Billederne gemmes sammen med figurarkets billeder på serveren. Køen fortsætter, når du skifter fane eller lukker browseren. Efter en servergenstart kan du bruge **Tegn alle** til at fortsætte med de manglende billeder. Ændrer du en dels navn, plads eller beskrivelse, kan du tegne den nye version og berørte sæt på ny.
+
+Klik på et billede for at se det i fuld størrelse. På figurarket viser billedet ved overskriften et eksempel på grundsættet. Ved hver tøjplads vises de faktiske lag for dagen eller den valgte chat. Vælg **Opdatér**, hvis arket var åbent under tegningen.
+
 ### Aktivitet og arkiv
 
 Under **Indstillinger → Automatisk arkivering** vælger du timer og minutter for to på hinanden følgende tidsrum. Hvert tidsrum kan være fra 1 minut til 365 dage.

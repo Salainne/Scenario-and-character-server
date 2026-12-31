@@ -166,6 +166,151 @@ public sealed class ComfyUiTests
         Assert.DoesNotContain(prompt, await client.GetStringAsync("/api/admin/debug"));
     }
 
+    private const string Products = Sheets + "/products";
+    private const string RenderProduct = Products + "/render";
+
+    private static async Task ConnectImages(HttpClient client)
+    {
+        (await client.PutAsJsonAsync("/api/admin/open-webui", new { url = "https://example.invalid/webui", apiKey = "secret" })).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(Api, Settings)).EnsureSuccessStatusCode();
+    }
+
+    private static HttpResponseMessage ProductImage(HttpRequestMessage request) => request.RequestUri!.AbsolutePath switch
+    {
+        "/art/prompt" => Ok(new { prompt_id = "photo" }),
+        "/art/history/photo" => Ok(new { photo = JsonNode.Parse("""{"outputs":{"9":{"images":[{"filename":"product.png"}]}}}""") }),
+        "/art/view" => new HttpResponseMessage { Content = new ByteArrayContent(Png) },
+        _ => throw new Exception("Unexpected external request")
+    };
+
+    private static async Task<JsonObject> DrawProduct(HttpClient client, object request)
+    {
+        var result = await client.PostAsJsonAsync(RenderProduct, request);
+        result.EnsureSuccessStatusCode();
+        return (await result.Content.ReadFromJsonAsync<JsonObject>())!;
+    }
+
+    [Fact]
+    public async Task ProductArtUsesToolsButNoPersonalContextAndSharesImagesWithTheSheet()
+    {
+        using var server = new TestServer { InitialJson = Wardrobe };
+        var prompts = new List<JsonObject>();
+        using var client = Client(server, async request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/webui/api/models")
+                return Ok(new { data = new[] { new { id = "writer", info = new { meta = new { toolIds = new[] { "paint" } } } } } });
+            if (request.RequestUri.AbsolutePath != "/webui/api/chat/completions") return ProductImage(request);
+            prompts.Add((await request.Content!.ReadFromJsonAsync<JsonObject>())!);
+            return Ok(new { choices = new[] { new { message = new { content = "Studio product photo" } } } });
+        });
+        await ConnectImages(client);
+        var before = await Sheet(client);
+        Assert.Null(before["products"]!["outfit"]);
+        Assert.Null(before["products"]!["garments"]!["body"]![1]);
+        var garment = await DrawProduct(client, new { character = "a", kind = "wardrobe", id = "coat", model = "writer" });
+        var coat = garment["items"]!.AsArray().Single(row => row!["id"]!.ToString() == "coat")!;
+        Assert.Equal(HttpStatusCode.OK, await Finish(client, Sheets + "/jobs/" + coat["job"]));
+        var outfit = await DrawProduct(client, new { character = "a", kind = "outfits", all = true, model = "writer" });
+        Assert.Equal(HttpStatusCode.OK, await Finish(client, Sheets + "/jobs/" + outfit["items"]![0]!["job"]));
+        Assert.Equal(2, prompts.Count);
+        foreach (var prompt in prompts)
+        {
+            Assert.Equal("paint", prompt["tool_ids"]![0]!.ToString());
+            Assert.Equal("legacy", prompt["params"]!["function_calling"]!.ToString());
+            Assert.False(prompt.ContainsKey("chat_id"));
+            Assert.Contains("studio product photograph", prompt["messages"]![0]!["content"]!.ToString());
+            var source = prompt["messages"]![1]!["content"]!.ToString();
+            Assert.Contains("gul frakke", source);
+            Assert.DoesNotContain("Agnes", source);
+            Assert.DoesNotContain("Fyrmester", source);
+        }
+        Assert.DoesNotContain("Skjorte", prompts[0].ToString());
+        Assert.Contains("Skjorte", prompts[1].ToString());
+        var after = await Sheet(client);
+        Assert.Equal(before["look"]!.ToString(), after["look"]!.ToString());
+        Assert.Null(after["products"]!["garments"]!["body"]![0]);
+        var image = after["products"]!["garments"]!["body"]![1]!.ToString();
+        Assert.Equal(Png, await client.GetByteArrayAsync(Sheets + "/images/" + image));
+        Assert.Equal(Png, await client.GetByteArrayAsync(Sheets + "/images/" + after["products"]!["outfit"]));
+        Assert.Empty((await client.GetFromJsonAsync<JsonArray>("/api/admin/active"))!);
+        client.DefaultRequestHeaders.Remove("X-Admin-Key");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Products + "?character=a&kind=wardrobe")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(RenderProduct, new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task LargeProductBatchResumesFailuresSkipsExistingAndProtectsPreviousImages()
+    {
+        var initial = JsonNode.Parse(Wardrobe)!;
+        var wardrobe = initial["characters"]!["a"]!["wardrobe"]!.AsObject();
+        for (int i = 0; i < 16; i++) wardrobe.Add("hat" + i, JsonNode.Parse("""{"slot":"head","name":"Hat"}"""));
+        using var server = new TestServer { InitialJson = initial.ToJsonString() };
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int drafts = 0;
+        using var client = Client(server, async request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/webui/api/chat/completions") return ProductImage(request);
+            await gate.Task.WaitAsync(TimeSpan.FromSeconds(8));
+            var number = Interlocked.Increment(ref drafts);
+            if (number is 1 or 22) return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            return Ok(new { choices = new[] { new { message = new { content = "Test" } } } });
+        });
+        await ConnectImages(client);
+        var all = new { character = "a", kind = "wardrobe", all = true, model = "plain" };
+        var jobs = (await DrawProduct(client, all))["items"]!.AsArray();
+        Assert.Equal(20, jobs.Count);
+        var again = (await DrawProduct(client, all))["items"]!.AsArray();
+        Assert.Equal(jobs.Select(row => row!["job"]!.ToString()), again.Select(row => row!["job"]!.ToString()));
+        gate.SetResult();
+        Assert.Equal(HttpStatusCode.BadGateway, await Finish(client, Sheets + "/jobs/" + jobs[0]!["job"]));
+        Assert.Equal(HttpStatusCode.OK, await Finish(client, Sheets + "/jobs/" + jobs.Last()!["job"]));
+        Assert.Equal(20, drafts);
+        var retry = (await DrawProduct(client, all))["items"]!.AsArray();
+        Assert.Equal(HttpStatusCode.OK, await Finish(client, Sheets + "/jobs/" + retry[0]!["job"]));
+        Assert.Equal(21, drafts);
+        var id = jobs[0]!["id"]!.ToString();
+        var redraw = (await DrawProduct(client, new { all.character, all.kind, all.model, id, force = true }))["items"]![0]!;
+        Assert.Equal(HttpStatusCode.BadGateway, await Finish(client, Sheets + "/jobs/" + redraw["job"]));
+        var list = await client.GetFromJsonAsync<JsonObject>(Products + "?character=a&kind=wardrobe");
+        Assert.Equal("failed", list!["items"]![0]!["stage"]!.ToString());
+        Assert.Equal(Png, await client.GetByteArrayAsync(Sheets + "/images/" + list["items"]![0]!["image"]));
+        Assert.Equal(22, drafts);
+    }
+
+    [Fact]
+    public async Task RandomOutfitArtUsesEligibleGarmentsAndSkipsEmptyOutfits()
+    {
+        var initial = JsonNode.Parse(Wardrobe)!;
+        initial["characters"]!["a"]!["outfits"] = JsonNode.Parse("""
+            {"work":{"name":"Vagt","slots":{"shoes":[{"categories":["*"]}]}},
+             "empty":{"name":"Tom","slots":{"head":[{"categories":["*"]}]}}}
+            """);
+        using var server = new TestServer { InitialJson = initial.ToJsonString() };
+        string? reference = null;
+        using var client = Client(server, async request =>
+        {
+            if (request.RequestUri!.AbsolutePath != "/webui/api/chat/completions") return ProductImage(request);
+            reference = (await request.Content!.ReadFromJsonAsync<JsonObject>())!["messages"]![1]!["content"]!.ToString();
+            return Ok(new { choices = new[] { new { message = new { content = "Shoes" } } } });
+        });
+        await ConnectImages(client);
+        var character = "a";
+        var kind = "outfits";
+        var model = "plain";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(RenderProduct, new { character, kind, model })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(RenderProduct, new { character, kind, all = true, model = "other" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(RenderProduct, new { character, kind, model, id = "empty" })).StatusCode);
+        var items = (await DrawProduct(client, new { character, kind, model, all = true }))["items"]!.AsArray();
+        Assert.Null(items.Single(row => row!["id"]!.ToString() == "empty")!["job"]);
+        var job = items.Single(row => row!["id"]!.ToString() == "work")!["job"];
+        Assert.Equal(HttpStatusCode.OK, await Finish(client, Sheets + "/jobs/" + job));
+        Assert.Contains("Sportssko", reference);
+        Assert.DoesNotContain("Frakke", reference);
+        var listing = await client.GetFromJsonAsync<JsonObject>(Products + "?character=a&kind=outfits");
+        var key = listing!["items"]!.AsArray().Single(row => row!["id"]!.ToString() == "work")!["image"];
+        Assert.Equal(key!.ToString(), (await Sheet(client))["products"]!["outfit"]!.ToString());
+    }
+
     private const string Sheets = "/api/admin/character-sheet";
     private const string Wardrobe = """
         {

@@ -1,6 +1,23 @@
 // Only interface text belongs here. Character and scenario content is supplied by the catalog.
 export default {
   'Character sheet': 'Figurark',
+  Edit: 'Rediger',
+  'Draw all': 'Tegn alle',
+  'Draw with AI': 'Tegn med AI',
+  'Redraw with AI': 'Tegn igen med AI',
+  'Draw images ({count})': 'Tegn billeder ({count})',
+  'View image · {name}': 'Vis billede · {name}',
+  'Outfit preview · {name}': 'Eksempel på tøjsæt · {name}',
+  'The whole list contains {count} drawable items. Each image is generated separately.':
+    'Hele listen indeholder {count} ting, der kan tegnes. Billederne dannes ét ad gangen.',
+  'Also redraw existing images': 'Tegn også eksisterende billeder om',
+  'Random layers use a stable example from the wardrobe.': 'Tilfældige lag vises med et fast eksempel fra garderoben.',
+  'No matching garments for this outfit.': 'Ingen dele passer til dette sæt.',
+  'Drawing failed · Show error': 'Billedet mislykkedes · Vis fejl',
+  'Image request accepted.': 'Billedbestilling modtaget.',
+  '{ready} of {total} illustrated': '{ready} af {total} med billede',
+  '{count} in progress': '{count} i gang',
+  '{count} failed': '{count} mislykkedes',
   'Empty slot': 'Tom plads',
   'Open in a new window': 'Åbn i nyt vindue',
   'Generate new image': 'Dan nyt billede',

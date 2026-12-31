@@ -82,6 +82,10 @@ internal static class Admin
         var sheets = api.MapGroup("/character-sheet");
         sheets.MapGet("/", (string character, string? chatId, CharacterSheets service) => service.View(character, chatId));
         sheets.MapPost("/render", (CharacterSheets.Request request, CharacterSheets service) => service.Start(request));
+        sheets.MapGet("/products", (string character, string kind, CharacterSheets service) =>
+            service.Products(character, kind));
+        sheets.MapPost("/products/render", (CharacterSheets.ProductRequest request, CharacterSheets service) =>
+            service.Products(request.Character, request.Kind, request));
         sheets.MapGet("/jobs/{id:guid}", (Guid id, CharacterSheets service) => service.Progress(id));
         sheets.MapGet("/images/{look}", (string look, CharacterSheets service, HttpResponse response) =>
             service.Image(look, response));

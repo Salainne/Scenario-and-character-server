@@ -1,5 +1,6 @@
 import { showCalendar } from './calendar.js';
 import { mountSheet } from './sheet.js';
+import { mountProducts } from './products.js';
 import { icon } from './icons.js';
 import { categoryLabel } from './clothing.js';
 import { activities, api, calendarYear, daySummary, defaultActive, esc, localNow, names, options, rows, schedule, slots, weather } from './common.js';
@@ -203,6 +204,7 @@ function render() {
       .join('')}</div></section>
     ${tab === 'sheet' ? '<div data-sheet></div>' : tab === 'periods' ? periods(person, now) : tab === 'profile' ? profile(person) : tab === 'appearance' ? appearance(person) : collection(person)}`;
   if (tab === 'sheet') stopView = mountSheet(page.querySelector('[data-sheet]'), current);
+  if (page.querySelector('[data-draw-all]')) stopView = mountProducts(page, current, tab, notify);
   loadImages(page);
 }
 
@@ -292,6 +294,8 @@ function heading(title, text, key, action) {
   const clothes = key === 'wardrobe' || key === 'outfits';
   return `<div class="heading ${clothes ? 'wardrobe-heading' : ''}"><div><h2>${title}</h2><p>${text}</p></div>
     <div class="tools">
+      ${clothes && rows(data.characters[current][key]).length
+        ? `<button class="outline product-all" data-draw-all disabled>${icon('spark',17)}${t('Draw all')}</button>` : ''}
       ${clothes ? `<button class="outline" data-new="categories">${icon('settings', 17)}${t('Categories')}</button>` : ''}
       ${action ? `<button class="outline" data-new="${key}">${icon('plus', 17)}${action}</button>` : ''}
     </div></div>`;
@@ -391,7 +395,8 @@ function collection(c) {
     (clothes && items.length
       ? `<div class="filters"><label>${icon('search')}<input type="search" id="search" placeholder="${t('Search wardrobe')}" aria-label="${t('Search wardrobe')}"></label><select aria-label="${t('Filter by slot')}" id="slot">${options(slots, null, t('All slots'))}</select></div>`
       : '') +
-    `<div class="cards">${items
+    `<div data-art-progress role="status" hidden><progress></progress><span></span></div>
+    <div class="cards">${items
       .map(([id, v]) => {
         const pieces = rows(v.slots).flatMap(([slot, layers]) =>
           layers.map((layer) => {
@@ -405,9 +410,16 @@ function collection(c) {
         const detail = clothes
           ? slots[v.slot]
           : pieces.length + ' ' + (pieces.length === 1 ? t('item') : t('items'));
-        return `<button class="card" data-edit="${tab}" data-id="${esc(id)}" data-slot="${esc(v.slot)}"><span class="tile ${clothes ? 'day' : 'dusk'}">${icon(clothes ? 'shirt' : 'hanger', 22)}</span>
-        <span><b>${esc(v.name)}</b><small>${esc([detail, categoryLabel(data, v.categories)].join(' · '))}</small></span>${icon('edit', 16)}
-        <span class="desc">${esc(clothes ? v.description || v.name : pieces.join(' · '))}</span></button>`;
+        return `<div class="card product-card" data-id="${esc(id)}" data-name="${esc(v.name)}" data-slot="${esc(v.slot)}">
+          <span data-photo="${esc(v.name)}" class="tile ${clothes ? 'day' : 'dusk'}">${icon(clothes ? 'shirt' : 'hanger', 26)}</span>
+          <div><b>${esc(v.name)}</b><small>${esc([detail, categoryLabel(data, v.categories)].join(' · '))}</small></div>
+          <div class="product-actions">
+            <button class="mini" data-edit="${tab}" data-id="${esc(id)}" aria-label="${t('Edit')} · ${esc(v.name)}">${icon('edit', 16)}</button>
+            <button class="mini" data-draw disabled title="${t('Draw with AI')}">${icon('spark', 17)}</button>
+          </div>
+          <span class="desc">${esc(clothes ? v.description || v.name : pieces.join(' · '))}</span>
+          <button data-draw-state hidden></button>
+        </div>`;
       })
       .join(
         '',
@@ -535,12 +547,13 @@ page.addEventListener('input', () => {
   const search = document.querySelector('#search');
   if (!search) return;
   const slot = document.querySelector('#slot').value;
-  const cards = [...page.querySelectorAll('.card')];
+  const cards = [...page.querySelectorAll('.product-card')];
+  const query = search.value.trim().toLowerCase();
   cards.forEach(
     (el) =>
       (el.hidden = !!(
         (slot && slot !== el.dataset.slot) ||
-        !el.textContent.toLowerCase().includes(search.value.trim().toLowerCase())
+        !el.textContent.toLowerCase().includes(query)
       )),
   );
   document.querySelector('#no-items').hidden = cards.some((el) => !el.hidden);
