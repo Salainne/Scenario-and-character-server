@@ -151,6 +151,7 @@ const errors = {
   'Ugyldigt scenevalg eller besked-id.': 'Invalid scene mode or message ID.',
   'Angiv model.': 'Enter a model ID.',
   'Angiv localTime som HH:mm.': 'Use HH:mm for localTime.',
+  'Vælg en gyldig dato og et klokkeslæt til prøven.': 'Choose a valid date and time for the preview.',
   'Figuren deltager ikke i denne chats scenarie.': 'This character is not part of this scenario.',
   'Figuren kan ikke starte det valgte scenarie på dette tidspunkt.':
     'This character cannot start the selected scenario at this time.',

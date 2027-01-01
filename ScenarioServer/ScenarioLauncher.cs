@@ -6,10 +6,21 @@ internal sealed class ScenarioLauncher(CatalogStore catalogs, ActiveScenarios ch
     TimeProvider clock, OpenWebUiConnection connection)
 {
     internal sealed record Selection(string? Scenario = null, bool RoutineOnly = false,
-        string? Character = null, string? Model = null)
+        string? Character = null, string? Model = null, DateOnly? LocalDate = null, string? LocalTime = null,
+        int? PreviewDraw = null)
     {
         // Only the scheduler can supply this. A manual API request cannot select a period.
         internal Period? SelectedPeriod { get; init; }
+
+        internal DateTime OpeningTime(Catalog catalog, DateTimeOffset now)
+        {
+            if (LocalDate is null && LocalTime is null && PreviewDraw is null)
+                return TimeZoneInfo.ConvertTime(now, catalog.Zone).DateTime;
+            if (LocalDate is not { } date || LocalTime is null || !Period.TryParseTime(LocalTime, out var time) ||
+                PreviewDraw is < 0)
+                throw new InvalidDataException("Vælg en gyldig dato og et klokkeslæt til prøven.");
+            return date.ToDateTime(time);
+        }
     }
     internal sealed record Outcome(string State, int? Status, string Model, string? Suggestion, string? ChatId, string? Url);
     private sealed record Choice(string Model, string Character, string Name);
@@ -48,12 +59,19 @@ internal sealed class ScenarioLauncher(CatalogStore catalogs, ActiveScenarios ch
     internal async Task<IResult> OptionsAsync(Selection selection, CancellationToken token)
     {
         var catalog = catalogs.Current;
-        var local = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), catalog.Zone).DateTime;
+        var local = selection.OpeningTime(catalog, clock.GetUtcNow());
         var eligible = Eligible(selection, catalog, local);
         var folderName = FolderName(selection.Scenario, catalog);
         var settings = connection.Read();
         if (settings is null || eligible.Length == 0)
-            return Results.Ok(new { choices = eligible, url = settings?.Url, folderName });
+        {
+            Participation? outsideWindow = null;
+            if (eligible.Length == 0 && selection.Scenario is { } id && selection.Character is { } actor &&
+                catalog.Scenarios[id].Participants?.GetValueOrDefault(actor) is { } window &&
+                !window.Contains(TimeOnly.FromDateTime(local)))
+                outsideWindow = window;
+            return Results.Ok(new { choices = eligible, url = settings?.Url, folderName, outsideWindow });
+        }
 
         using var http = connection.CreateClient(settings);
         var check = await OpenWebUiConnection.CheckModels(http, token);
@@ -72,7 +90,8 @@ internal sealed class ScenarioLauncher(CatalogStore catalogs, ActiveScenarios ch
     {
         var catalog = catalogs.Current;
         var now = clock.GetUtcNow();
-        var local = TimeZoneInfo.ConvertTime(now, catalog.Zone).DateTime;
+        var local = automatic is null ? selection.OpeningTime(catalog, now)
+            : TimeZoneInfo.ConvertTime(now, catalog.Zone).DateTime;
         var choice = Eligible(selection, catalog, local).SingleOrDefault(c => c.Model == selection.Model);
         if (automatic is not null && !ReferenceEquals(automatic, catalog)) return Results.Conflict();
         if (choice is null || choice.Character != selection.Character)
@@ -142,15 +161,19 @@ internal sealed class ScenarioLauncher(CatalogStore catalogs, ActiveScenarios ch
                 assigned.ValueKind != JsonValueKind.String || !assigned.ValueEquals(folderId)))
                 return Report("placement");
             stage = "bind";
+            var userId = Guid.NewGuid().ToString();
+            var replyId = Guid.NewGuid().ToString();
+            var preview = automatic is null && selection.LocalDate.HasValue;
             var opening = Prompts.BuildOpening(catalog, model, scene, DateOnly.FromDateTime(local),
                 TimeOnly.FromDateTime(local), forecast, chatId, now, true, out _, autoStart: automatic is not null,
-                selectedPeriod: selection.SelectedPeriod);
+                selectedPeriod: selection.SelectedPeriod,
+                drawId: preview && selection.PreviewDraw is int draw ? $"preview-{draw}" : null);
+            if (preview)
+                opening = opening with { Preview = new(local, SceneVersion.Fingerprint(userId), SceneVersion.Fingerprint(replyId)) };
             if (!ReferenceEquals(chats.GetOrCreate(chatId, () => opening), opening)) return Report(stage);
 
             // The normal inlet supplies the character and scene before any model tools run.
             stage = "complete";
-            var userId = Guid.NewGuid().ToString();
-            var replyId = Guid.NewGuid().ToString();
             using var completed = await SendTurn(http, settings, model, chatId, null, [], userId, replyId, now, token, tools, folderId: folderId);
             if (completed.StatusCode == System.Net.HttpStatusCode.BadRequest &&
                 await IsMissingModel(completed.Content, token))

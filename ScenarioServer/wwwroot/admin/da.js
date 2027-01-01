@@ -322,6 +322,13 @@ export default {
   'A reply was saved, but Scenebook saw no prompt request for this model. Check the scenario filter and Debug.':
     'Et svar blev gemt, men Scenebogen registrerede intet promptkald fra modellen. Tjek scenariefilteret og Debug.',
   'Start scenario': 'Start scenarie',
+  'Opening for {name} · {date} at {time} ({zone})': 'Åbning for {name} · {date} kl. {time} ({zone})',
+  'The opening uses the preview date and time. The chat uses the API key owner’s profile and the normal weather settings.':
+    'Åbningen bruger prøvens dato og klokkeslæt. Chatten bruger API-nøglens ejers profil og de normale vejrindstillinger.',
+  'Link an Open WebUI model to {name} in Models.': 'Knyt en Open WebUI-model til {name} under Modeller.',
+  'Add {name} as a participant in this scenario.': 'Tilføj {name} som deltager i dette scenarie.',
+  '{name} can start between {from} and {to}. Change the time in the preview.':
+    '{name} kan starte fra kl. {from} til kl. {to}. Skift tidspunktet i prøven.',
   'Character and Open WebUI model': 'Figur og Open WebUI-model',
   'The chat belongs to the API key owner. Opening details use the current time and weather. Sample profile values stay in the preview.':
     'Chatten tilhører API-nøglens ejer. Åbningen følger tidspunkt og vejr lige nu. Prøveprofilen bruges kun i forhåndsvisningen.',

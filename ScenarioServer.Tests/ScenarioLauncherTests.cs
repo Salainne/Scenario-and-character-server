@@ -549,6 +549,113 @@ public sealed class ScenarioLauncherTests
         Assert.Equal(["Du syr.", "Du læser."], items.Select(x => x!.GetValue<string>()));
     }
 
+    private const string NightVisit = """
+        {
+          "timeZone":"UTC",
+          "characters":{"a":{"name":"Agnes","systemPrompt":"Hej {{USER_NAME}}","periods":[
+            {"name":"Morgen","from":"09:00","to":"11:00","prompt":"Morgenmad","hairstyle":"*"}
+          ],"hairstyles":{"bun":{"name":"Knold"},"braid":{"name":"Fletning"}}}},
+          "models":{"agnes":{"character":"a"}},
+          "scenarios":{"night":{"prompt":"{{CURRENT_DATETIME}}","chance":0,"weekdays":["monday"],
+            "participants":{"a":{"from":"20:00","to":"11:00"}}}}
+        }
+        """;
+
+    [Theory]
+    [InlineData("2026-12-21", "19:59", false)]
+    [InlineData("2026-12-21", "20:00", true)]
+    [InlineData("2026-12-22", "10:40", true)]
+    [InlineData("2026-12-22", "11:00", false)]
+    [InlineData("2026-12-23", "10:40", false)]
+    [InlineData(null, null, false)]
+    public async Task OptionsAndStartUseTheSameOvernightWindow(string? localDate, string? localTime, bool eligible)
+    {
+        using var server = new TestServer { InitialJson = NightVisit };
+        using var client = Client(server);
+        var selection = new { scenario = "night", character = "a", model = "agnes", localDate, localTime };
+        using var options = await client.PostAsJsonAsync(Api + "/options", selection);
+        options.EnsureSuccessStatusCode();
+        var choices = (await options.Content.ReadFromJsonAsync<JsonObject>())!["choices"]!.AsArray();
+        Assert.Equal(eligible ? 1 : 0, choices.Count);
+        if (!eligible)
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PostAsJsonAsync(Api + "/start", selection)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("2026-12-22", null, 0)]
+    [InlineData(null, "10:40", 0)]
+    [InlineData("2026-12-22", "27:00", 0)]
+    [InlineData("2026-12-22", "10:40", -1)]
+    public async Task InvalidPreviewTimeNeverFallsBackToNow(string? localDate, string? localTime, int previewDraw)
+    {
+        using var server = new TestServer { InitialJson = NightVisit };
+        using var client = Client(server);
+        var selection = new { scenario = "night", character = "a", model = "agnes", localDate, localTime, previewDraw };
+        foreach (var endpoint in new[] { "/options", "/start" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Api + endpoint, selection)).StatusCode);
+    }
+
+    [Fact]
+    public async Task PreviewOpensAtSelectedTimeButActivityAndSubsequentMessagesUseTheRealClock()
+    {
+        using var server = new TestServer { InitialJson = NightVisit };
+        var chatId = Guid.NewGuid().ToString();
+        string? user = null, reply = null;
+        using var client = Client(server, async request =>
+        {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/webui/api/models": return Ok(new { data = new[] { new { id = "agnes" } } });
+                case "/webui/api/v1/chats/new": return Ok(new { id = chatId });
+                case "/webui/api/chat/completions":
+                    var body = (await request.Content!.ReadFromJsonAsync<JsonObject>())!;
+                    user = body["user_message"]!["id"]!.ToString();
+                    reply = body["id"]!.ToString();
+                    return Ok(new { });
+                default:
+                    Assert.Equal(Host + "/api/v1/chats/" + chatId, request.RequestUri.AbsoluteUri);
+                    var messages = new Dictionary<string, object> { [reply!] = new
+                        { role = "assistant", parentId = user, done = true, content = "Hej!" } };
+                    return Ok(new { chat = new { history = new { messages } } });
+            }
+        });
+        await Connect(client);
+        var selection = new { scenario = "night", character = "a", model = "agnes",
+            localDate = "2026-12-22", localTime = "10:40", previewDraw = 7 };
+        using var sample = await client.PostAsJsonAsync("/api/admin/preview", new
+        {
+            catalog = JsonNode.Parse(NightVisit),
+            request = new { selection.scenario, selection.model, selection.localDate, selection.localTime, chatId = "preview-7" }
+        });
+        sample.EnsureSuccessStatusCode();
+        var expected = (await sample.Content.ReadFromJsonAsync<PromptResponse>())!;
+        using var start = await client.PostAsJsonAsync(Api + "/start", selection);
+        start.EnsureSuccessStatusCode();
+        var active = Assert.Single((await client.GetFromJsonAsync<ActiveScenario[]>("/api/admin/active"))!);
+        Assert.Equal(new Monday().GetUtcNow(), active.CreatedAt);
+        Assert.Equal(active.CreatedAt, active.LastActivityAt);
+        Assert.Equal("Morgen", active.Opening!.Period);
+        Assert.Equal(expected.Hairstyle, active.Opening.Hairstyle);
+        Assert.Equal(chatId, active.ChatId);
+        Assert.NotNull(user);
+        foreach (var turn in new[] { user, reply, "next" })
+        {
+            using var prompt = await client.PostAsJsonAsync("/api/prompt", new
+            {
+                selection.model, chatId, sceneMode = "always", sceneTurnId = turn,
+                variables = new Dictionary<string, string>
+                {
+                    ["{{CURRENT_DATETIME}}"] = "2026-12-21 12:00:00",
+                    ["{{USER_NAME}}"] = "Martin"
+                }
+            });
+            prompt.EnsureSuccessStatusCode();
+            var response = (await prompt.Content.ReadFromJsonAsync<PromptResponse>())!;
+            Assert.Equal("Hej Martin", response.SystemPrompt);
+            Assert.Contains(turn == "next" ? "2026-12-21 12:00:00" : "2026-12-22 10:40:00", response.Context);
+        }
+    }
+
     [Fact]
     public async Task OptionsIncludeEveryMatchingBindingAndStartRechecksBeforeContactingWebUi()
     {

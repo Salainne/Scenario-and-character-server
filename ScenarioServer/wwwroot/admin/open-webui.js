@@ -134,18 +134,26 @@ function resultText({ state, model, chatId, suggestion }) {
   })[state];
 }
 
-export function startScenario(data, scenario, character) {
+export function startScenario(data, scenario, character, preview) {
   const title = scenario == null ? t('Daily routine') : data.scenarios[scenario]?.name || scenario;
-  const selection = { scenario, routineOnly: scenario == null, character };
+  const selection = { scenario, routineOnly: scenario == null, character, ...preview };
+  const actor = data.characters[character]?.name || character;
+  const opening = preview && t('Opening for {name} · {date} at {time} ({zone})', {
+    name: actor, date: preview.localDate, time: preview.localTime, zone: data.timeZone,
+  });
+  const hint = preview
+    ? t('The opening uses the preview date and time. The chat uses the API key owner’s profile and the normal weather settings.')
+    : t('The chat belongs to the API key owner. Opening details use the current time and weather. Sample profile values stay in the preview.');
   let choices = [];
   let finished = false;
   const form = showDialog(t('Start scenario'), `<h3>${esc(title)}</h3>
+    ${opening ? `<p data-opening>${esc(opening)}</p>` : ''}
     <p role="status">${t('Loading…')}</p>
     <p class="warning" data-model-warning hidden></p>
     <button class="outline" type="button" data-connect hidden>${t('Open WebUI connection')}</button>
     <label hidden>${t('Character and Open WebUI model')}<select name="model" required></select></label>
     <strong data-destination hidden></strong>
-    <p data-hint hidden>${t('The chat belongs to the API key owner. Opening details use the current time and weather. Sample profile values stay in the preview.')}</p>`,
+    <p data-hint hidden>${esc(hint)}</p>`,
     t('Start scenario'), async () => {
       if (finished) return;
       const choice = choices.find((c) => c.model === model.value);
@@ -213,8 +221,17 @@ export function startScenario(data, scenario, character) {
         warning.hidden = false;
       }
       if (!choices.length) {
-        if (!options.unavailable?.length)
-          status.textContent = t('No model can start here now. Check Models, participants, weekdays, special days and hours.');
+        if (options.unavailable?.length) return;
+        const participant = data.scenarios[scenario]?.participants?.[character];
+        if (preview && !Object.values(data.models).some(m => m.character === character))
+          status.textContent = t('Link an Open WebUI model to {name} in Models.', { name: actor });
+        else if (preview && scenario && !participant)
+          status.textContent = t('Add {name} as a participant in this scenario.', { name: actor });
+        else if (preview && options.outsideWindow)
+          status.textContent = t('{name} can start between {from} and {to}. Change the time in the preview.', {
+            name: actor, from: options.outsideWindow.from, to: options.outsideWindow.to,
+          });
+        else status.textContent = t('No model can start here now. Check Models, participants, weekdays, special days and hours.');
         return;
       }
       destination.textContent = options.folderName

@@ -10,6 +10,18 @@ namespace ScenarioServer;
 public sealed record SceneOpening(string? Period = null, string? Activity = null,
     string? Outfit = null, string? Clothing = null, string? Weather = null, SelectedHairstyle? Hairstyle = null);
 
+// Only the opening turn (including retries) uses the simulated clock. Activity always uses real time.
+internal sealed record PreviewTurn(DateTime Local, string UserTurn, string ReplyTurn)
+{
+    internal bool Matches(ActiveScenario chat, PromptRequest request)
+    {
+        if (request.Model != chat.Model || request.SceneMode is null) return false;
+        if (string.IsNullOrWhiteSpace(request.SceneTurnId)) return chat.Deliveries is null;
+        var turn = SceneVersion.Fingerprint(request.SceneTurnId);
+        return turn == UserTurn || turn == ReplyTurn;
+    }
+}
+
 public sealed record ActiveScenario(
     string ChatId, string Model, string Character, string? ScenarioId, Scenario Scene,
     DateTimeOffset CreatedAt, string Title, string Notes = "")
@@ -31,6 +43,8 @@ public sealed record ActiveScenario(
 
     // Older copies have no recorded opening. Never invent one mid-story.
     public SceneOpening? Opening { get; init; }
+    [JsonInclude, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    internal PreviewTurn? Preview { get; init; }
     public bool AutoUpdate { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTimeOffset? AutomationPausedUntil { get; init; }

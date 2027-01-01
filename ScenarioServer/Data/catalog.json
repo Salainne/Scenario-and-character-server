@@ -2,23 +2,8 @@
   "schema_version": 7,
   "timeZone": "Europe/Copenhagen",
   "models": {
-    "Agnes": {
-      "character": "agnes"
-    },
     "Birk": {
       "character": "birk"
-    },
-    "agnes-fyr": {
-      "character": "agnes",
-      "scenario": "fyret"
-    },
-    "agnes-kro": {
-      "character": "agnes",
-      "scenario": "kroen"
-    },
-    "birk-kro": {
-      "character": "birk",
-      "scenario": "kroen"
     },
     "agnes": {
       "character": "agnes"
@@ -32,7 +17,8 @@
   "scenarios": [
     "fyret",
     "kroen",
-    "uglebrevet"
+    "uglebrevet",
+    "test-scenarie"
   ],
   "weatherLocation": {
     "latitude": 55.68,

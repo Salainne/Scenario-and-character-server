@@ -180,6 +180,7 @@ public static class Prompts
 
         SceneVersion? version = null, previous = null;
         string? calendar = null;
+        var usePreviewClock = false;
         bool Participates(ActiveScenario chat) => chat.Character == binding.Character ||
             chat.Scene.Participants?.ContainsKey(binding.Character) == true;
         ActiveScenario Prepare(ActiveScenario chat, bool automaticTurn)
@@ -194,6 +195,12 @@ public static class Prompts
                 var turn = SceneVersion.Fingerprint(request.SceneTurnId);
                 if (chat.FollowUpTurns?.Contains(turn) != true)
                     chat = chat with { FollowUpTurns = [turn], LastFollowUpWaitMinutes = 0 };
+            }
+            if (chat.Preview is { } previewTurn && previewTurn.Matches(chat, request))
+            {
+                usePreviewClock = true;
+                date = DateOnly.FromDateTime(previewTurn.Local);
+                localTime = TimeOnly.FromDateTime(previewTurn.Local);
             }
             calendar = chat.Scene.SpecialDays?.Background(catalog, date);
             version = SceneVersion.Capture(chat, binding.Character, calendar);
@@ -229,7 +236,7 @@ public static class Prompts
             : FullContext(active, personal, clothing, hairstyle, calendar);
         if (system.Contains("{{") || sceneText.Contains("{{"))
         {
-            var variables = new PromptVariables(request.Variables, date, localTime, catalog.Zone.Id);
+            var variables = new PromptVariables(request.Variables, date, localTime, catalog.Zone.Id, usePreviewClock);
             system = variables.Expand(system);
             sceneText = variables.Expand(sceneText);
         }
@@ -251,12 +258,12 @@ public static class Prompts
     // Shared by chat inlets and explicit starts. Building an opening does not consume its first delivery.
     internal static ActiveScenario BuildOpening(Catalog catalog, string model, string? id, DateOnly date,
         TimeOnly localTime, string? weather, string? chatId, DateTimeOffset now, bool persist, out Period? period,
-        bool autoStart = false, Period? selectedPeriod = null)
+        bool autoStart = false, Period? selectedPeriod = null, string? drawId = null)
     {
         var binding = catalog.Models[model];
         var scene = id is null ? null : catalog.Scenarios[id];
         var (opening, clothing, matched) = ChooseOpening(catalog, binding.Character, id, date, localTime,
-            weather, chatId, autoStart, selectedPeriod);
+            weather, drawId ?? chatId, autoStart, selectedPeriod);
         period = matched;
         // A routine becomes an editable chat opening even if no template or activity exists.
         if (scene is null)

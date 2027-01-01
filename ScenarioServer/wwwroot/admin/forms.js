@@ -710,6 +710,9 @@ function statusText(info) {
 
 export function preview(data, current) {
   const now = localNow(data.timeZone);
+  // Keep all saved start models valid, even if a real model uses the preview ID.
+  let previewModel = 'preview';
+  while (Object.hasOwn(data.models, previewModel)) previewModel += ':';
   let routineKey = ':routine';
   while (Object.hasOwn(data.scenarios, routineKey)) routineKey += ':';
   const sceneOptions = { [routineKey]: t('Daily routine'), ...names(data.scenarios) };
@@ -753,7 +756,7 @@ export function preview(data, current) {
   launch.removeAttribute('data-close');
   launch.className = 'outline';
   launch.innerHTML = icon('play', 16) + t('Start scenario');
-  launch.onclick = () => startScenario(data, drawnScene, form.elements.actor.value);
+  launch.disabled = true;
   const output = form.querySelector('#preview');
   const draw = form.querySelector('#draw');
   let requestId = 0;
@@ -770,13 +773,14 @@ export function preview(data, current) {
     const c = data.characters[actor];
     const hairOptions = rows(c.hairstyles).length > 1;
     const binding = rows(data.models).find(([, m]) => m.character === actor && (m.scenario || '') === scene);
-    const model = binding?.[0] ?? 'preview';
+    const model = binding?.[0] ?? previewModel;
     const catalog = binding
       ? data
-      : { ...data, models: { preview: { character: actor, scenario: scene || undefined } } };
+      : { ...data, models: { ...data.models, [model]: { character: actor, scenario: scene || undefined } } };
+    const previewDraw = previewChat;
     const request = {
       model,
-      chatId: `preview-${previewChat}`,
+      chatId: `preview-${previewDraw}`,
       scenario: drawnScene,
       routineOnly: choice === routineKey || drawnScene === null,
       localDate: fd.get('date'),
@@ -801,6 +805,9 @@ export function preview(data, current) {
       const periods = result.previewPeriodChances ?? [];
       const periodTotal = periods.reduce((sum, item) => sum + item.tickets, 0);
       drawnScene = result.scenario;
+      // Use the exact selection that produced this response, even after rapid form changes.
+      const opening = { localDate: request.localDate, localTime: request.localTime, previewDraw };
+      launch.onclick = () => startScenario(data, result.scenario, actor, opening);
       launch.disabled = !!scene && drawnScene !== scene;
       const selected = result.scenario == null ? {} : data.scenarios[result.scenario];
       const chances = !choice && result.previewChances;
@@ -874,8 +881,11 @@ export function preview(data, current) {
       if (serial === requestId) output.textContent = error.message;
     }
   }
+  // An explicit choice belongs to the preview, even when comparing several characters.
+  let sceneChosen = false;
   form.onchange = (event) => {
-    if (event.target.name === 'actor') {
+    if (event.target.name === 'scene') sceneChosen = true;
+    if (event.target.name === 'actor' && !sceneChosen) {
       form.elements.scene.value = initialScene(event.target.value);
     }
     update(event.target.name === 'weather' || Object.hasOwn(profile, event.target.name));

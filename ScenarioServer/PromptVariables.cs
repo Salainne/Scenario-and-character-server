@@ -8,10 +8,12 @@ internal sealed partial class PromptVariables
 {
     private readonly Dictionary<string, string> _values;
 
-    public PromptVariables(Dictionary<string, JsonElement>? variables, DateOnly date, TimeOnly time, string zone)
+    public PromptVariables(Dictionary<string, JsonElement>? variables, DateOnly date, TimeOnly time, string zone,
+        bool usePreviewClock = false)
     {
         string? Read(string key)
         {
+            if (usePreviewClock && key.StartsWith("CURRENT_", StringComparison.Ordinal)) return null;
             if (variables is null || (!variables.TryGetValue("{{" + key + "}}", out var value)
                 && !variables.TryGetValue(key, out value)))
                 return null;
