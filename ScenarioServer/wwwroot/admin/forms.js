@@ -337,7 +337,7 @@ export function edit(kind, id, data, current, save, initialModelId) {
           t('Prompt text'),
           'description',
           value.description,
-          2,
+          4,
           `placeholder="${t('For example, a navy sailor’s cap')}"`,
         ) +
         `<p class="hint">${t('Leave blank to use the name.')}</p>`;
@@ -697,6 +697,7 @@ export function edit(kind, id, data, current, save, initialModelId) {
       updateActivityChances(list);
     };
   }
+  return form;
 }
 
 function statusText(info) {

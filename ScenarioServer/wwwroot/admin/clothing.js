@@ -109,6 +109,7 @@ function layerRow(label, select, filter = '') {
   return `<div class="layer ${filter ? 'outfit-slot' : ''}">
     <div class="layer-row">
       <span class="layer-number" aria-hidden="true"></span>
+      ${filter ? `<span class="layer-photo tile day" data-photo><span>${icon('shirt', 18)}</span></span>` : ''}
       ${select}
       ${control('up', 'up', t('Move inward'))}
       ${control('down', 'down', t('Move outward'))}

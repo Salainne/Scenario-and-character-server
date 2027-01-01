@@ -73,6 +73,76 @@ export function productImages(root) {
   return { show, dispose };
 }
 
+// The list owns the image URL. Mirror its button even if drawing finishes while editing.
+export function setupProductEditor(form, character, kind, card) {
+  const outfit = kind === 'outfits';
+  const fields = form.querySelector('.fields');
+  const details = document.createElement('div');
+  details.className = 'product-details';
+  details.append(...fields.children);
+  fields.classList.add('product-editor');
+  fields.innerHTML = `<div class="product-art">
+    <div data-photo class="tile ${outfit ? 'dusk' : 'day'}">
+      <span>${icon(outfit ? 'hanger' : 'shirt', 52)}${t('No image yet')}</span>
+    </div>
+    <p>${t('Saved image')}</p>
+  </div>`;
+  fields.append(details);
+
+  const dialog = form.closest('dialog');
+  const source = card?.querySelector('[data-photo]');
+  if (source) {
+    const preview = fields.querySelector('[data-photo]');
+    function sync() {
+      const photo = source.querySelector('.product-photo')?.cloneNode(true);
+      preview.querySelector('.product-photo')?.remove();
+      if (photo) {
+        photo.onclick = () => enlarge(photo);
+        preview.append(photo);
+      }
+    }
+    const observer = new MutationObserver(sync);
+    observer.observe(source, { childList: true });
+    dialog.addEventListener('close', () => observer.disconnect(), { once: true });
+    sync();
+  }
+  if (outfit) setupLayerImages(form, character);
+}
+
+function setupLayerImages(form, character) {
+  const images = productImages(form);
+  const controller = new AbortController();
+  form.closest('dialog').addEventListener('close', () => {
+    controller.abort();
+    images.dispose();
+  }, { once: true });
+
+  const keys = new Map();
+  function update(select) {
+    const host = select.parentElement.querySelector('[data-photo]');
+    const id = select.value.startsWith('item:') ? select.value.slice(5) : null;
+    host.dataset.photo = select.selectedOptions[0]?.textContent ?? '';
+    host.firstElementChild.innerHTML = icon(select.value === 'random' ? 'shuffle' : 'shirt', 18);
+    images.show(host, keys.get(id));
+  }
+
+  // New rows come from the layer template. Only fixed choices have a known image.
+  form.addEventListener('change', ({ target }) => {
+    if (target.matches('.outfit-slot select')) update(target);
+  });
+  form.addEventListener('click', ({ target }) => {
+    const remove = target.closest('[data-layer-action="remove"]');
+    if (remove) images.show(remove.closest('.layer-row').querySelector('[data-photo]'), null);
+  }, true);
+  form.querySelectorAll('.outfit-slot select').forEach(update);
+  const query = new URLSearchParams({ character, kind: 'wardrobe' });
+  api(endpoint + '?' + query, undefined, null, 'GET', controller.signal).then(({ data }) => {
+    if (controller.signal.aborted) return;
+    for (const item of data.items) if (item.image) keys.set(item.id, item.image);
+    form.querySelectorAll('.outfit-slot select').forEach(update);
+  }).catch(() => { /* Keep the editor usable without illustrations. */ });
+}
+
 export function mountProducts(root, character, kind, notify) {
   const all = root.querySelector('[data-draw-all]');
   const progress = root.querySelector('[data-art-progress]');

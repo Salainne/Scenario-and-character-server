@@ -1,6 +1,6 @@
 import { showCalendar } from './calendar.js';
 import { mountSheet } from './sheet.js';
-import { mountProducts } from './products.js';
+import { mountProducts, setupProductEditor } from './products.js';
 import { icon } from './icons.js';
 import { categoryLabel } from './clothing.js';
 import { activities, api, calendarYear, daySummary, defaultActive, esc, localNow, names, options, rows, schedule, slots, weather } from './common.js';
@@ -531,7 +531,13 @@ document.addEventListener('click', (event) => {
   if (d.start) return startScenario(data, d.start);
   if (d.action === 'preview') return preview(data, current);
   if (d.action === 'settings') return edit('settings', null, data, current, save);
-  if (d.edit || d.new) return edit(d.edit || d.new, d.id, data, current, save);
+  if (d.edit || d.new) {
+    const kind = d.edit || d.new;
+    const form = edit(kind, d.id, data, current, save);
+    if (kind === 'wardrobe' || kind === 'outfits')
+      setupProductEditor(form, current, kind, button.closest('.product-card'));
+    return;
+  }
   if (d.character) {
     current = d.character;
     section = 'character';
@@ -539,7 +545,7 @@ document.addEventListener('click', (event) => {
   }
   if (d.section) section = d.section;
   if (d.tab) tab = d.tab;
-  if (d.character || (d.section === 'characters')) window.scrollTo(0, 0);
+  if (d.character || d.tab || d.section === 'characters') window.scrollTo(0, 0);
   if (d.section || d.tab || d.character) render();
 });
 

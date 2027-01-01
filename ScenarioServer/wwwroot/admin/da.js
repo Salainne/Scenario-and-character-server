@@ -7,6 +7,8 @@ export default {
   'Redraw with AI': 'Tegn igen med AI',
   'Draw images ({count})': 'Tegn billeder ({count})',
   'View image · {name}': 'Vis billede · {name}',
+  'No image yet': 'Intet billede endnu',
+  'Saved image': 'Gemt billede',
   'Outfit preview · {name}': 'Eksempel på tøjsæt · {name}',
   'The whole list contains {count} drawable items. Each image is generated separately.':
     'Hele listen indeholder {count} ting, der kan tegnes. Billederne dannes ét ad gangen.',

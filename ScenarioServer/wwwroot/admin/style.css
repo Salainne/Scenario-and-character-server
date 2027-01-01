@@ -436,10 +436,14 @@ main {
   box-shadow: 0 2px 4px #27234f04;
 }
 .cover {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  container-type: inline-size;
   border: 0;
   box-shadow:
     0 0 0 1px var(--line),
-    0 3px 7px #27234f06;
+    0 5px 12px #100e2f12;
 }
 .banner {
   isolation: isolate;
@@ -988,12 +992,12 @@ dialog button:disabled {
 }
 .writer-text {
   margin-top: -10px;
-  min-height: 150px;
-  max-height: 300px;
+  min-height: clamp(150px, 22dvh, 240px);
+  max-height: max(300px, 50dvh);
   field-sizing: content;
 }
 #scenario-prompt {
-  min-height: 90px;
+  min-height: clamp(120px, 16dvh, 185px);
 }
 .writer-append {
   flex-direction: row;
@@ -1408,6 +1412,8 @@ h1 {
   margin-bottom: 5px;
 }
 .banner > div {
+  min-width: 0;
+  margin-right: 40px;
   max-width: 48%;
   text-shadow: 0 1px 6px #15153570;
 }
@@ -1454,6 +1460,28 @@ h1 {
 .active .count {
   background: var(--pale);
 }
+
+/* Account for the sidebar as well as the viewport when fitting all six tabs. */
+@container (max-width: 890px) {
+  #page .cover .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 6px; padding: 0 8px; }
+  #page .cover .tabs button { padding: 11px 1px 9px; }
+}
+#page:has(> .cover) :is(button, input, select, textarea):not(.cover *) { scroll-margin-top: var(--cover-space, 290px); }
+@media (max-height: 800px) {
+  #page .cover .banner { height: 104px; gap: 16px; padding: 12px 18px; }
+  #page .cover .portrait { width: 72px; height: 72px; font-size: 30px; }
+  .banner h1 { font-size: 30px; }
+  #page { --cover-space: 200px; }
+}
+@media (max-height: 540px) {
+  #page .cover .banner { height: 62px; gap: 12px; padding: 8px 14px; }
+  #page .cover .portrait { width: 46px; height: 46px; font-size: 22px; }
+  .banner h1 { font-size: 23px; margin: 0; }
+  .banner > div div { font-size: 12px; }
+  .banner .photo-button { bottom: 12px; }
+  #page .cover .tabs button { padding-block: 6px; }
+  #page { --cover-space: 145px; }
+}
 .heading {
   display: flex;
   align-items: center;
@@ -1495,7 +1523,7 @@ p {
 .clothing-rule {
   margin-top: 12px;
 }
-.fields > .category-picker {
+:is(.fields, .product-details) > .category-picker {
   margin-top: 0;
 }
 .category-options {
@@ -1880,6 +1908,10 @@ dialog {
   border-radius: 18px;
   color: inherit;
   overflow: hidden;
+}
+/* Give long-form editors more room while keeping simple prompts compact. */
+dialog:where(:has(> form textarea)) {
+  width: min(880px, 95vw);
 }
 dialog::backdrop {
   background: var(--scrim, #19193466);
